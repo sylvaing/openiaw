@@ -11,6 +11,7 @@ pub mod decode;
 pub mod defs;
 pub mod model;
 pub mod protocol;
+pub mod sim;
 pub mod transport;
 
 /// Débit série du mode d'initialisation diagnostique (broadcast ISO + réveil).
