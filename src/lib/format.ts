@@ -15,3 +15,33 @@ export function formatValue(param: CatalogParam, value: number): string {
 export function unitKey(param: CatalogParam): string {
   return `unit.${param.unit}`;
 }
+
+import type { TestOutcome } from "./api";
+import type { RunState } from "./session";
+
+/** Libellé d'un résultat de test, via la fonction de traduction fournie. */
+export function formatOutcome(
+  outcome: TestOutcome,
+  t: (key: string) => string,
+): string {
+  if (outcome.kind === "failed") {
+    return t("outcome.failed").replace("{code}", String(outcome.code));
+  }
+  return t(`outcome.${outcome.kind}`);
+}
+
+/** Libellé de l'état d'exécution d'un test ou réglage. */
+export function formatRunState(
+  run: RunState | undefined,
+  t: (key: string) => string,
+): string {
+  if (!run) return "";
+  switch (run.kind) {
+    case "running":
+      return t("outcome.running");
+    case "outcome":
+      return formatOutcome(run.outcome, t);
+    case "adjust":
+      return run.ok ? t("outcome.ok") : t("outcome.nok");
+  }
+}

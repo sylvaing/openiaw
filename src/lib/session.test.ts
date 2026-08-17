@@ -58,6 +58,34 @@ describe("reduceSession", () => {
     expect(s.values).toEqual({});
   });
 
+  it("suit les résultats de tests et réglages", () => {
+    let s = reduceSession(initialState, {
+      type: "test_result",
+      id: "FuelPump",
+      outcome: { kind: "passed" },
+    });
+    expect(s.runs["FuelPump"]).toEqual({
+      kind: "outcome",
+      outcome: { kind: "passed" },
+    });
+    s = reduceSession(s, {
+      type: "test_result",
+      id: "Injector",
+      outcome: { kind: "wrong_conditions" },
+    });
+    expect(s.runs["Injector"]).toEqual({
+      kind: "outcome",
+      outcome: { kind: "wrong_conditions" },
+    });
+    s = reduceSession(s, {
+      type: "adjustment_result",
+      id: "TrimSet",
+      ok: true,
+      status: 130,
+    });
+    expect(s.runs["TrimSet"]).toEqual({ kind: "adjust", ok: true, status: 130 });
+  });
+
   it("met à jour les tableaux d'erreurs", () => {
     const s = reduceSession(initialState, {
       type: "error_table",

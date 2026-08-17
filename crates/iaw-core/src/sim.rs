@@ -51,6 +51,9 @@ pub struct SimTransport {
     /// transmission de chaque octet (10 bits au débit courant). Faux par
     /// défaut pour garder les tests instantanés.
     realtime: bool,
+    /// Moteur tournant (ralenti animé) ou arrêté (contact mis, scénario
+    /// banc de diagnostic — requis pour les tests actionneurs).
+    engine_on: bool,
 }
 
 /// ISO de la Panda 1108 SPI CA ECE F2 (réf. `iaw16f.cs:19`).
@@ -104,16 +107,52 @@ impl SimTransport {
             fault: None,
             iso_pending: true,
             realtime: false,
+            engine_on: true,
         }
     }
 
     /// Variante temps réel pour l'app (mode Simulation) : les délais
     /// protocole sont respectés et chaque octet lu coûte son temps de
     /// transmission — le rythme de polling est celui d'un vrai câble.
+    ///
+    /// Scénario "banc de diagnostic" : contact mis, **moteur arrêté**
+    /// (les tests actionneurs 16F exigent moteur à l'arrêt,
+    /// réf. v1 `Form1.cs:1551-1566`). `set_engine(true)` pour le ralenti.
     pub fn new_realtime() -> Self {
-        Self {
+        let mut sim = Self {
             realtime: true,
             ..Self::new()
+        };
+        sim.set_engine(false);
+        // Défauts de démonstration (esprit du mode démo IES_2,
+        // réf. frmMain.cs:980-989) : TPS actif court-circuit masse,
+        // MAP actif+mémorisé, immobilizer sans synchro. L'effacement
+        // des codes (0x84) les fait réellement disparaître.
+        sim.memory[0x10] = 0b0000_0011; // TPS + MAP actifs
+        sim.memory[0x14] = 0b0000_0010; // MAP mémorisé
+        sim.memory[0x2B] = 0b0000_0001; // cause TPS : bit haut
+        sim.memory[0x2E] = 0b0000_0010; // cause MAP mémorisé : bit haut
+        sim.memory[0x71] = 0b0000_0001; // CODE : pas de synchro (actif)
+        sim
+    }
+
+    /// Démarre/arrête le moteur simulé (bit "moteur tournant" + valeurs).
+    pub fn set_engine(&mut self, on: bool) {
+        self.engine_on = on;
+        if on {
+            self.memory[0x01] = 0x41; // ~900 tr/min
+            self.memory[0x02] = 0x1B;
+            self.memory[0x03] = 0x06; // T_INJ ~3.2 ms
+            self.memory[0x04] = 0x40;
+            self.memory[0x0A] = 224; // 14.0 V (alternateur)
+            self.memory[0x13] = 0b0001_0110; // tournant, capteurs OK, boucle fermée
+        } else {
+            self.memory[0x01] = 0; // moteur arrêté : régime nul
+            self.memory[0x02] = 0;
+            self.memory[0x03] = 0; // pas d'injection
+            self.memory[0x04] = 0;
+            self.memory[0x0A] = 198; // 12.4 V (batterie seule)
+            self.memory[0x13] = 0b0000_0100; // capteurs OK seulement
         }
     }
 
@@ -136,8 +175,12 @@ impl SimTransport {
     }
 
     /// Animation déterministe : le régime oscille autour du ralenti et la
-    /// température d'eau monte lentement vers 90 °C.
+    /// température d'eau monte lentement vers 90 °C. Moteur arrêté :
+    /// tout reste figé (contact mis, banc de diagnostic).
     fn animate(&mut self) {
+        if !self.engine_on {
+            return;
+        }
         self.tick += 1;
         // Régime : 900 ± ~40 tr/min, période ~64 requêtes.
         let phase = (self.tick % 64) as i32;
@@ -172,6 +215,16 @@ impl SimTransport {
                 // Commandes de test/réglage 16F (réf. iaw16f.cs:100-119) :
                 // l'ECU acquitte en renvoyant le code, le résultat suit.
                 0x80..=0x92 => {
+                    if request == 0x84 {
+                        // Effacement des défauts (iaw16f.cs:119) : les
+                        // bitmaps d'erreurs sont réellement vidés.
+                        for addr in [
+                            0x10, 0x11, 0x12, 0x14, 0x15, 0x16, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30,
+                            0x71, 0x72,
+                        ] {
+                            self.memory[addr as usize] = 0;
+                        }
+                    }
                     self.adm = AdmState::TestRunning { result: 0xFF };
                     request
                 }

@@ -19,6 +19,9 @@
     { href: "/", key: "nav.connect" },
     { href: "/params", key: "nav.params" },
     { href: "/graphs", key: "nav.graphs" },
+    { href: "/errors", key: "nav.errors" },
+    { href: "/tests", key: "nav.tests" },
+    { href: "/adjust", key: "nav.adjust" },
   ];
 </script>
 

@@ -77,9 +77,14 @@ pub struct ErrorRow {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TestOutcome {
     Passed,
-    Failed { code: u8 },
+    Failed {
+        code: u8,
+    },
     Timeout,
     InitFailed,
+    /// L'état moteur ne correspond pas aux prérequis du test
+    /// (réf. v1 `Form1.cs:1551-1566`, résultat "WrongCond").
+    WrongConditions,
 }
 
 /// Code de panne de session.
@@ -340,12 +345,20 @@ fn passive_loop(
                 Ok(SessionCmd::SetQueryErrors(enabled)) => query_errors = enabled,
                 Ok(SessionCmd::RunTest(id)) => {
                     if let Some(test) = def.tests.iter().find(|t| t.id == id) {
-                        let outcome = run_adm_test(t, test);
+                        let outcome = if engine_state_mismatch(t, def, test) {
+                            TestOutcome::WrongConditions
+                        } else {
+                            run_adm_test(t, test)
+                        };
                         emit(SessionEvent::TestResult { id, outcome });
                     }
                 }
                 Ok(SessionCmd::ClearCodes) => {
-                    let outcome = run_adm_test(t, &def.clear_codes);
+                    let outcome = if engine_state_mismatch(t, def, &def.clear_codes) {
+                        TestOutcome::WrongConditions
+                    } else {
+                        run_adm_test(t, &def.clear_codes)
+                    };
                     emit(SessionEvent::TestResult {
                         id: def.clear_codes.id.to_string(),
                         outcome,
@@ -515,6 +528,38 @@ fn passive_loop(
     }
 }
 
+/// Vrai si l'état moteur observé contredit les prérequis du test :
+/// on n'actionne pas la pompe ou les injecteurs moteur tournant.
+/// Réf. v1 `Form1.cs:1551-1566` (résultat "WrongCond").
+fn engine_state_mismatch(t: &mut dyn Transport, def: &EcuDef, test: &TestDef) -> bool {
+    let Some(param) = def.params.iter().find(|p| p.id == "StaEngRun") else {
+        return false; // famille sans bit d'état moteur : pas de garde
+    };
+    let mut buffer: EcuBuffer = [0u8; 256];
+    for &req in param.requests {
+        match protocol::query(t, req) {
+            Ok(resp) => buffer[req as usize] = resp,
+            // État moteur illisible : ne pas bloquer, l'ADM tranchera.
+            Err(_) => return false,
+        }
+    }
+    let running = param.formula.eval(&buffer, param.requests) >= 0.5;
+    if running != test.engine_running {
+        warn!(
+            "test {} refusé : moteur {} alors que requis {}",
+            test.id,
+            if running { "tournant" } else { "arrêté" },
+            if test.engine_running {
+                "tournant"
+            } else {
+                "arrêté"
+            }
+        );
+        return true;
+    }
+    false
+}
+
 /// Exécute un test/effacement en mode actif. Réf. `frmMain.cs:781-837`.
 fn run_adm_test(t: &mut dyn Transport, test: &TestDef) -> TestOutcome {
     let _ = t.set_read_timeout(Duration::from_millis(500));
@@ -631,6 +676,9 @@ mod tests {
         fn set_memory(&self, addr: u8, value: u8) {
             self.0.lock().unwrap().set_memory(addr, value);
         }
+        fn set_engine(&self, on: bool) {
+            self.0.lock().unwrap().set_engine(on);
+        }
     }
 
     impl Transport for SharedSim {
@@ -734,8 +782,9 @@ mod tests {
     }
 
     #[test]
-    fn actuator_test_passes_on_sim() {
+    fn actuator_test_passes_with_engine_off() {
         let sim = SharedSim::new();
+        sim.set_engine(false); // banc de diagnostic : contact mis, moteur arrêté
         let (tx, rx) = channel();
         let session = spawn(Box::new(sim), tx);
         wait_for(&rx, |e| matches!(e, SessionEvent::Connected { .. }));
@@ -743,6 +792,38 @@ mod tests {
         let result = wait_for(&rx, |e| matches!(e, SessionEvent::TestResult { .. }));
         if let SessionEvent::TestResult { id, outcome } = result {
             assert_eq!(id, "FuelPump");
+            assert_eq!(outcome, TestOutcome::Passed);
+        }
+        session.shutdown();
+    }
+
+    #[test]
+    fn actuator_test_refused_while_engine_runs() {
+        // Garde-fou (réf. v1 Form1.cs:1551-1566) : pas de test actionneur
+        // moteur tournant quand le test exige moteur arrêté.
+        let sim = SharedSim::new(); // moteur tournant par défaut
+        let (tx, rx) = channel();
+        let session = spawn(Box::new(sim), tx);
+        wait_for(&rx, |e| matches!(e, SessionEvent::Connected { .. }));
+        session.send(SessionCmd::RunTest("FuelPump".into()));
+        let result = wait_for(&rx, |e| matches!(e, SessionEvent::TestResult { .. }));
+        if let SessionEvent::TestResult { outcome, .. } = result {
+            assert_eq!(outcome, TestOutcome::WrongConditions);
+        }
+        session.shutdown();
+    }
+
+    #[test]
+    fn clear_codes_guarded_then_passes() {
+        let sim = SharedSim::new();
+        sim.set_engine(false);
+        let (tx, rx) = channel();
+        let session = spawn(Box::new(sim), tx);
+        wait_for(&rx, |e| matches!(e, SessionEvent::Connected { .. }));
+        session.send(SessionCmd::ClearCodes);
+        let result = wait_for(&rx, |e| matches!(e, SessionEvent::TestResult { .. }));
+        if let SessionEvent::TestResult { id, outcome } = result {
+            assert_eq!(id, "ClearCodes");
             assert_eq!(outcome, TestOutcome::Passed);
         }
         session.shutdown();

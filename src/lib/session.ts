@@ -3,7 +3,7 @@
 // sans Tauri ni composant.
 
 import { writable, get } from "svelte/store";
-import type { ErrorRow, ParamValue, SessionEvent } from "./api";
+import type { ErrorRow, ParamValue, SessionEvent, TestOutcome } from "./api";
 
 export type Phase =
   | "disconnected"
@@ -20,6 +20,12 @@ export interface EcuInfo {
   hasImmo: boolean;
 }
 
+/** Résultat d'un test/réglage, ou "running" pendant l'exécution. */
+export type RunState =
+  | { kind: "running" }
+  | { kind: "outcome"; outcome: TestOutcome }
+  | { kind: "adjust"; ok: boolean; status: number | null };
+
 export interface SessionState {
   phase: Phase;
   ecu: EcuInfo | null;
@@ -28,8 +34,12 @@ export interface SessionState {
   lastTms: number;
   engineErrors: ErrorRow[];
   immoErrors: ErrorRow[];
+  /** Au moins un tableau d'erreurs a été reçu (pour l'état vide). */
+  errorsReceived: boolean;
   fault: { code: string; message: string } | null;
   recording: { active: boolean; events: number };
+  /** État d'exécution par id de test/réglage. */
+  runs: Record<string, RunState>;
 }
 
 export const initialState: SessionState = {
@@ -39,8 +49,10 @@ export const initialState: SessionState = {
   lastTms: 0,
   engineErrors: [],
   immoErrors: [],
+  errorsReceived: false,
   fault: null,
   recording: { active: false, events: 0 },
+  runs: {},
 };
 
 /** Applique un événement de session à l'état courant (pur). */
@@ -74,7 +86,28 @@ export function reduceSession(
       return { ...state, values, lastTms: event.t_ms };
     }
     case "error_table":
-      return { ...state, engineErrors: event.engine, immoErrors: event.immo };
+      return {
+        ...state,
+        engineErrors: event.engine,
+        immoErrors: event.immo,
+        errorsReceived: true,
+      };
+    case "test_result":
+      return {
+        ...state,
+        runs: {
+          ...state.runs,
+          [event.id]: { kind: "outcome", outcome: event.outcome },
+        },
+      };
+    case "adjustment_result":
+      return {
+        ...state,
+        runs: {
+          ...state.runs,
+          [event.id]: { kind: "adjust", ok: event.ok, status: event.status },
+        },
+      };
     case "fault":
       return { ...state, fault: { code: event.code, message: event.message } };
     case "recording_state":
@@ -101,4 +134,12 @@ export function applySessionEvent(event: SessionEvent): void {
 
 export function resetSession(): void {
   session.set(initialState);
+}
+
+/** Marque un test/réglage comme en cours (avant l'envoi de la commande). */
+export function markRunning(id: string): void {
+  session.update((s) => ({
+    ...s,
+    runs: { ...s.runs, [id]: { kind: "running" } },
+  }));
 }

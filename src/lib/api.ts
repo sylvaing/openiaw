@@ -55,7 +55,8 @@ export type TestOutcome =
   | { kind: "passed" }
   | { kind: "failed"; code: number }
   | { kind: "timeout" }
-  | { kind: "init_failed" };
+  | { kind: "init_failed" }
+  | { kind: "wrong_conditions" };
 
 // Catalogue ECU sérialisé depuis iaw-core (defs statiques).
 export interface EcuCatalogEntry {
