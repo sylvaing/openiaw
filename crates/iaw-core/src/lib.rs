@@ -7,6 +7,9 @@
 //! Références protocole : IAW-Scan 2 (IES_2 v0.85) de Tomasz Orczyk,
 //! licence BSD 3-clauses — voir THIRD-PARTY-NOTICES.md à la racine du dépôt.
 
+pub mod decode;
+pub mod defs;
+pub mod model;
 pub mod transport;
 
 /// Débit série du mode d'initialisation diagnostique (broadcast ISO + réveil).
