@@ -62,7 +62,9 @@ pub fn connect(
         }
         ConnectionSource::Simulation => {
             info!("connexion en mode simulation");
-            Box::new(SimTransport::new())
+            // Temps réel : le rythme de polling doit être celui d'un vrai
+            // câble, sinon les graphes défilent à plusieurs centaines de Hz.
+            Box::new(SimTransport::new_realtime())
         }
     };
     let (tx, rx) = std::sync::mpsc::channel();

@@ -54,7 +54,7 @@ fn main() {
 
     let transport: Box<dyn Transport> = if args[0] == "--sim" {
         println!("Mode simulation (faux IAW-16F de Panda 1108).");
-        Box::new(SimTransport::new())
+        Box::new(SimTransport::new_realtime())
     } else {
         match SerialTransport::open(&args[0]) {
             Ok(t) => Box::new(t),

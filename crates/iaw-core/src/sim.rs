@@ -47,6 +47,10 @@ pub struct SimTransport {
     fault: Option<SimFault>,
     /// Vrai tant que le broadcast ISO n'a pas été consommé.
     iso_pending: bool,
+    /// Temps réel : respecte les délais protocole et simule la durée de
+    /// transmission de chaque octet (10 bits au débit courant). Faux par
+    /// défaut pour garder les tests instantanés.
+    realtime: bool,
 }
 
 /// ISO de la Panda 1108 SPI CA ECE F2 (réf. `iaw16f.cs:19`).
@@ -99,7 +103,26 @@ impl SimTransport {
             tick: 0,
             fault: None,
             iso_pending: true,
+            realtime: false,
         }
+    }
+
+    /// Variante temps réel pour l'app (mode Simulation) : les délais
+    /// protocole sont respectés et chaque octet lu coûte son temps de
+    /// transmission — le rythme de polling est celui d'un vrai câble.
+    pub fn new_realtime() -> Self {
+        Self {
+            realtime: true,
+            ..Self::new()
+        }
+    }
+
+    /// Durée de transmission d'un octet (10 bits) au débit courant.
+    fn byte_time(&self) -> Duration {
+        if self.baud == 0 {
+            return Duration::ZERO;
+        }
+        Duration::from_secs_f64(10.0 / f64::from(self.baud))
     }
 
     /// Injecte une faute (ou l'annule avec `None`).
@@ -221,7 +244,12 @@ impl Transport for SimTransport {
         if self.rx.is_empty() {
             self.push_pending_test_result();
         }
-        self.rx.pop_front().ok_or(TransportError::Timeout)
+        let byte = self.rx.pop_front().ok_or(TransportError::Timeout)?;
+        // Temps réel : un octet lu a occupé la ligne pendant sa transmission.
+        if self.realtime {
+            std::thread::sleep(self.byte_time());
+        }
+        Ok(byte)
     }
 
     fn set_read_timeout(&mut self, _timeout: Duration) -> Result<(), TransportError> {
@@ -237,8 +265,13 @@ impl Transport for SimTransport {
         true
     }
 
-    /// Le simulateur ne dort jamais : les tests restent instantanés.
-    fn sleep(&mut self, _duration: Duration) {}
+    /// Instantané par défaut (tests) ; réel en mode temps réel (app),
+    /// pour que le polling ait le rythme d'un vrai câble.
+    fn sleep(&mut self, duration: Duration) {
+        if self.realtime {
+            std::thread::sleep(duration);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -312,6 +345,42 @@ mod tests {
         assert!(protocol::query(&mut sim, 0x0A).is_err());
         sim.set_fault(None);
         assert!(protocol::query(&mut sim, 0x0A).is_ok());
+    }
+
+    #[test]
+    fn default_sim_is_instant() {
+        // Non-régression : les tests ne doivent jamais dormir réellement.
+        let mut sim = SimTransport::new();
+        sim.set_baud(COMM_BAUD).unwrap();
+        let start = std::time::Instant::now();
+        sim.sleep(Duration::from_secs(1));
+        protocol::query(&mut sim, 0x0A).unwrap();
+        assert!(
+            start.elapsed() < Duration::from_millis(200),
+            "le sim par défaut doit être instantané"
+        );
+    }
+
+    #[test]
+    fn realtime_sim_paces_like_a_real_cable() {
+        // Non-régression du bug "graphe qui défile trop vite" : en mode
+        // Simulation de l'app, les délais protocole et le temps de ligne
+        // doivent être respectés (~10-20 cycles/s, pas des centaines).
+        let mut sim = SimTransport::new_realtime();
+        sim.set_baud(COMM_BAUD).unwrap();
+        let start = std::time::Instant::now();
+        sim.sleep(Duration::from_millis(20));
+        assert!(
+            start.elapsed() >= Duration::from_millis(20),
+            "sleep doit être réel en mode temps réel"
+        );
+        // Une requête = écho + réponse : ≥ 2 octets × ~1.3 ms à 7680 bauds.
+        let start = std::time::Instant::now();
+        protocol::query(&mut sim, 0x0A).unwrap();
+        assert!(
+            start.elapsed() >= Duration::from_micros(2_500),
+            "chaque octet lu doit coûter son temps de transmission"
+        );
     }
 
     #[test]
