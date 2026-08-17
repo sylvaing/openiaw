@@ -1,8 +1,10 @@
 <script lang="ts">
   import { open, save } from "@tauri-apps/plugin-dialog";
   import { api } from "$lib/api";
+  import { catalog } from "$lib/catalog";
   import { session } from "$lib/session";
-  import { t } from "$lib/i18n";
+  import { t, tr } from "$lib/i18n";
+  import { unitKey } from "$lib/format";
 
   let loadedPath = $state<string | null>(null);
   let exportedPath = $state<string | null>(null);
@@ -32,7 +34,15 @@
     });
     if (!out) return;
     try {
-      await api.exportCsv(loadedPath, out, Object.keys($session.values));
+      // Libellés de colonnes traduits, avec unité ("Régime moteur (tr/min)").
+      const ids = Object.keys($session.values);
+      const labels: Record<string, string> = {};
+      for (const id of ids) {
+        const p = $catalog[0]?.params.find((p) => p.id === id);
+        const unit = p ? tr(unitKey(p)) : "";
+        labels[id] = unit ? `${tr(id)} (${unit})` : tr(id);
+      }
+      await api.exportCsv(loadedPath, out, ids, labels);
       exportedPath = out;
     } catch (e) {
       error = String(e);

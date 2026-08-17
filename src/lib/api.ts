@@ -113,8 +113,12 @@ export const api = {
   loadReplay: (path: string) => invoke<void>("load_replay", { path }),
   replayCtl: (action: string, value?: number) =>
     invoke<void>("replay_ctl", { action, value: value ?? null }),
-  exportCsv: (logPath: string, outPath: string, paramIds: string[]) =>
-    invoke<void>("export_csv", { logPath, outPath, paramIds }),
+  exportCsv: (
+    logPath: string,
+    outPath: string,
+    paramIds: string[],
+    labels: Record<string, string>,
+  ) => invoke<void>("export_csv", { logPath, outPath, paramIds, labels }),
   setLogLevel: (level: string) => invoke<void>("set_log_level", { level }),
   openLogsFolder: () => invoke<void>("open_logs_folder"),
   /** Exporte les logs en ZIP sur le Bureau ; retourne le chemin créé. */

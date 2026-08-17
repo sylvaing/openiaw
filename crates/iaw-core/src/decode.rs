@@ -73,6 +73,51 @@ impl Formula {
     }
 }
 
+impl Formula {
+    /// Description lisible de la formule (pied de fichier des exports CSV).
+    pub fn describe(&self, requests: &[u8]) -> String {
+        let addr = |i: usize| format!("0x{:02X}", requests[i]);
+        let linear = |base: String, scale: f64, offset: f64| {
+            let mut s = base;
+            if scale != 1.0 {
+                s.push_str(&format!(" * {scale}"));
+            }
+            if offset != 0.0 {
+                s.push_str(&format!(
+                    " {} {}",
+                    if offset < 0.0 { "-" } else { "+" },
+                    offset.abs()
+                ));
+            }
+            s
+        };
+        match *self {
+            Formula::U8Linear { scale, offset } => {
+                linear(format!("u8({})", addr(0)), scale, offset)
+            }
+            Formula::I8Linear { scale, offset } => {
+                linear(format!("i8({})", addr(0)), scale, offset)
+            }
+            Formula::U16BeLinear { scale, offset } => {
+                linear(format!("u16be({},{})", addr(0), addr(1)), scale, offset)
+            }
+            Formula::I16BeLinear { scale, offset } => {
+                linear(format!("i16be({},{})", addr(0), addr(1)), scale, offset)
+            }
+            Formula::RpmPeriod { numerator } => format!(
+                "{numerator} / u16be({},{}) ; 0 si 0x0000 ou 0xFFFF",
+                addr(0),
+                addr(1)
+            ),
+            Formula::Bit { bit, inverted } => format!(
+                "bit {bit} de {}{}",
+                addr(0),
+                if inverted { " (inversé)" } else { "" }
+            ),
+        }
+    }
+}
+
 /// Variante de décodage des bitmaps d'erreurs, propre à chaque famille.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -207,6 +252,48 @@ mod tests {
         };
         assert_eq!(platch_ok.eval(&buf(&[(0x2A, 0)]), &[0x2A]), 1.0);
         assert_eq!(platch_ok.eval(&buf(&[(0x2A, 0b0100_0000)]), &[0x2A]), 0.0);
+    }
+
+    #[test]
+    fn formula_describe_documents_each_variant() {
+        // Réf. formules 16F (iaw16f.cs:158-198) — utilisées dans le pied
+        // de fichier de l'export CSV.
+        assert_eq!(
+            Formula::U8Linear {
+                scale: 1.0,
+                offset: -40.0
+            }
+            .describe(&[0x07]),
+            "u8(0x07) - 40"
+        );
+        assert_eq!(
+            Formula::U16BeLinear {
+                scale: 0.002,
+                offset: 0.0
+            }
+            .describe(&[0x03, 0x04]),
+            "u16be(0x03,0x04) * 0.002"
+        );
+        assert_eq!(
+            Formula::RpmPeriod { numerator: 15e6 }.describe(&[0x01, 0x02]),
+            "15000000 / u16be(0x01,0x02) ; 0 si 0x0000 ou 0xFFFF"
+        );
+        assert_eq!(
+            Formula::Bit {
+                bit: 6,
+                inverted: true
+            }
+            .describe(&[0x2A]),
+            "bit 6 de 0x2A (inversé)"
+        );
+        assert_eq!(
+            Formula::I8Linear {
+                scale: 1.0,
+                offset: 0.0
+            }
+            .describe(&[0x0D]),
+            "i8(0x0D)"
+        );
     }
 
     #[test]

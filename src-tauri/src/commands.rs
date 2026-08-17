@@ -209,16 +209,18 @@ pub fn stop_recording(state: State<'_, AppState>) -> Result<(), String> {
     send(&state, SessionCmd::StopRecording)
 }
 
-/// Exporte en CSV les paramètres choisis d'une capture JSONL.
+/// Exporte en CSV enrichi les paramètres choisis d'une capture JSONL.
+/// `labels` : libellés de colonnes traduits par l'UI (id → "Libellé (unité)").
 #[tauri::command]
 pub fn export_csv(
     log_path: PathBuf,
     out_path: PathBuf,
     param_ids: Vec<String>,
+    labels: std::collections::HashMap<String, String>,
 ) -> Result<(), String> {
     let events = iaw_core::recording::read_log(&log_path).map_err(|e| e.to_string())?;
     let ids: Vec<&str> = param_ids.iter().map(String::as_str).collect();
     let mut out = std::fs::File::create(&out_path).map_err(|e| e.to_string())?;
-    iaw_core::recording::export_csv(&events, &iaw_core::defs::IAW16F, &ids, &mut out)
+    iaw_core::recording::export_csv(&events, &iaw_core::defs::IAW16F, &ids, &labels, &mut out)
         .map_err(|e| e.to_string())
 }

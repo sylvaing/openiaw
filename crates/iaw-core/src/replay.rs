@@ -258,6 +258,7 @@ mod tests {
                 ecu: "IAW-6F/16F".into(),
                 iso: Some("55D0850B9449".into()),
                 codric: Some("6160206301".into()),
+                date: None,
             },
             // Frame 1 : batterie 14.0 V
             LogEvent::Query {
@@ -390,6 +391,7 @@ mod tests {
                 ecu: "IAW-6F/16F".into(),
                 iso: None,
                 codric: None,
+                date: None,
             },
             LogEvent::Query {
                 t_ms: 68_000,
@@ -426,6 +428,7 @@ mod tests {
             ecu: "IAW-6F/16F".into(),
             iso: None,
             codric: None,
+            date: None,
         }];
         assert!(matches!(spawn(only_header, tx), Err(ReplayError::NoFrames)));
     }

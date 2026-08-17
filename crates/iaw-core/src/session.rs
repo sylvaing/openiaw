@@ -383,6 +383,7 @@ fn passive_loop(
                         ecu: def.name.to_string(),
                         iso: iso.clone(),
                         codric: codric.clone(),
+                        date: Some(chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()),
                     };
                     match Recorder::create(&path, &header) {
                         Ok(rec) => {
@@ -904,10 +905,21 @@ mod tests {
             .iter()
             .any(|e| matches!(e, LogEvent::Query { req: 0x0A, .. })));
         let mut csv = Vec::new();
-        crate::recording::export_csv(&events, &crate::defs::IAW16F, &["V_BATT"], &mut csv).unwrap();
+        crate::recording::export_csv(
+            &events,
+            &crate::defs::IAW16F,
+            &["V_BATT"],
+            &std::collections::HashMap::new(),
+            &mut csv,
+        )
+        .unwrap();
         let csv = String::from_utf8(csv).unwrap();
-        assert!(csv.lines().count() >= 2, "au moins une ligne de données");
-        assert!(csv.lines().nth(1).unwrap().ends_with(";14.00"));
+        let data: Vec<&str> = csv
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.starts_with("horodatage"))
+            .collect();
+        assert!(!data.is_empty(), "au moins une ligne de données");
+        assert!(data[0].ends_with(";14.00"), "ligne : {}", data[0]);
         std::fs::remove_file(&path).ok();
     }
 }
