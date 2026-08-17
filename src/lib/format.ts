@@ -19,6 +19,12 @@ export function unitKey(param: CatalogParam): string {
 import type { TestOutcome } from "./api";
 import type { RunState } from "./session";
 
+/** Horodatage m:ss d'une position en millisecondes. */
+export function formatClock(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 /** Libellé d'un résultat de test, via la fonction de traduction fournie. */
 export function formatOutcome(
   outcome: TestOutcome,

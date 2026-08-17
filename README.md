@@ -21,7 +21,7 @@ Pré-alpha — voir le plan de développement dans [docs/PLAN.md](docs/PLAN.md).
 | M1 | Cœur protocole (iaw-core) : defs 16F, session, simulateur, série, recording, CLI de probe | ✅ code complet (46 tests) — ⏳ **gate matériel en attente** (essai sur la Panda) |
 | M2 | UI : connexion, paramètres live, graphes, i18n, logs debug (niveau à chaud, export ZIP Bureau + notification) | ✅ terminé |
 | M3 | Défauts, tests actionneurs, réglages (UI) + garde-fou état moteur | ✅ terminé (validé en simulation) |
-| M4 | Replay, dashboard jauges, export CSV (UI) | à faire |
+| M4 | Replay des captures, dashboard jauges, export CSV, enregistrement UI, préférences | ✅ terminé (validé en simulation) |
 | M5 | Packaging 3 OS, docs, traductions legacy | à faire |
 | V2 | Autres familles d'ECU (18F, 8F_68, 18FD, 04K, CODE standalone) | à faire |
 
@@ -30,8 +30,8 @@ Pré-alpha — voir le plan de développement dans [docs/PLAN.md](docs/PLAN.md).
 - **Gate matériel M1** : sur la Panda, `cargo run -p iaw-core --example probe -- --list`
   puis `probe /dev/cu.usbserial-XXXX --seconds 60 --record capture-panda.jsonl`.
   La capture devient une fixture de non-régression (`tests/fixtures/`).
-- M4 : ReplayTransport (relecture des captures JSONL dans toute l'UI), dashboard jauges, export CSV depuis l'UI.
-- Divers : interrupteur "moteur tournant" dans le mode Simulation (retrouver les graphes animés), persistance des préférences (port, sélection, langue).
+- M5 : packaging 3 OS (release.yml), docs HARDWARE/PROTOCOL, import des 8 traductions legacy, signature macOS optionnelle.
+- Divers : interrupteur "moteur tournant" dans le mode Simulation (retrouver les graphes animés), choix de langue dans l'UI, dashboard configurable.
 
 ## Développement
 

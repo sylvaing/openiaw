@@ -5,6 +5,7 @@
   import { applySessionEvent, session } from "$lib/session";
   import { loadCatalog } from "$lib/catalog";
   import { t } from "$lib/i18n";
+  import ReplayBar from "$lib/components/ReplayBar.svelte";
 
   let { children } = $props();
 
@@ -28,6 +29,7 @@
 </script>
 
 <div class="app">
+  <ReplayBar />
   <nav>
     <span class="brand">{$t("app.title")}</span>
     {#each tabs as tab}

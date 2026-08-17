@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatOutcome, formatRunState } from "./format";
+import { formatClock, formatOutcome, formatRunState } from "./format";
 import { translate } from "./i18n";
 
 const t = (key: string) => translate("fr", key);
@@ -16,6 +16,13 @@ describe("formatOutcome / formatRunState", () => {
     expect(formatOutcome({ kind: "failed", code: 187 }, t)).toBe(
       "ÉCHEC (code 187)",
     );
+  });
+
+  it("formate les positions de replay en m:ss", () => {
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(59_999)).toBe("0:59");
+    expect(formatClock(61_000)).toBe("1:01");
+    expect(formatClock(600_000)).toBe("10:00");
   });
 
   it("gère les états d'exécution", () => {
