@@ -103,4 +103,8 @@ export const api = {
   stopRecording: () => invoke<void>("stop_recording"),
   onSessionEvent: (handler: (e: SessionEvent) => void): Promise<UnlistenFn> =>
     listen<SessionEvent>("session-event", (event) => handler(event.payload)),
+  setLogLevel: (level: string) => invoke<void>("set_log_level", { level }),
+  openLogsFolder: () => invoke<void>("open_logs_folder"),
+  /** Exporte les logs en ZIP sur le Bureau ; retourne le chemin créé. */
+  exportLogsZip: () => invoke<string>("export_logs_zip"),
 };

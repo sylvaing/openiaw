@@ -46,6 +46,19 @@
 
   const connectedInfo = $derived($session.ecu);
   const isIdle = $derived($session.phase === "disconnected");
+
+  // --- Logs de debug ---
+  let logLevel = $state("info");
+  let exportedPath = $state<string | null>(null);
+
+  function changeLogLevel() {
+    api.setLogLevel(logLevel);
+  }
+
+  async function exportLogs() {
+    exportedPath = null;
+    exportedPath = await api.exportLogsZip();
+  }
 </script>
 
 <h1>{$t("connect.title")}</h1>
@@ -123,6 +136,27 @@
   </section>
 {/if}
 
+<section class="card logs">
+  <h2>{$t("logs.title")}</h2>
+  <div class="log-row">
+    <label for="loglevel">{$t("logs.level")}</label>
+    <select id="loglevel" bind:value={logLevel} onchange={changeLogLevel}>
+      {#each ["error", "warn", "info", "debug", "trace"] as level}
+        <option value={level}>{$t(`logs.level.${level}`)}</option>
+      {/each}
+    </select>
+    <button class="secondary" onclick={() => api.openLogsFolder()}>
+      {$t("logs.open")}
+    </button>
+    <button class="secondary" onclick={exportLogs}>
+      {$t("logs.export")}
+    </button>
+  </div>
+  {#if exportedPath}
+    <p class="exported">✓ {$t("logs.exported")} <code>{exportedPath}</code></p>
+  {/if}
+</section>
+
 <style>
   .card {
     background: #1d2229;
@@ -158,5 +192,25 @@
   }
   .identity th {
     width: 12rem;
+  }
+  .logs {
+    margin-top: 1.25rem;
+  }
+  .logs h2 {
+    margin: 0;
+    font-size: 0.95rem;
+    color: #8a939e;
+  }
+  .log-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+  .exported {
+    color: #4cd07d;
+    font-size: 0.9rem;
+    margin: 0;
+    word-break: break-all;
   }
 </style>
