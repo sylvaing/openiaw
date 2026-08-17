@@ -1,7 +1,14 @@
 <script lang="ts">
+  import { onDestroy, onMount } from "svelte";
   import Gauge from "$lib/components/Gauge.svelte";
   import { session } from "$lib/session";
+  import { DASHBOARD_PARAM_IDS, dashboardSelection } from "$lib/selection";
   import { t } from "$lib/i18n";
+
+  // Tant que le dashboard est affiché, ses paramètres sont interrogés
+  // (union avec les autres écrans, sans écraser leur sélection).
+  onMount(() => dashboardSelection.set(new Set(DASHBOARD_PARAM_IDS)));
+  onDestroy(() => dashboardSelection.set(new Set()));
 
   function val(id: string): number | null {
     const v = $session.values[id];

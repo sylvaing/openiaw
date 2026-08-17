@@ -1,43 +1,35 @@
 <script lang="ts">
-  import { api } from "$lib/api";
   import { catalog } from "$lib/catalog";
   import { session } from "$lib/session";
+  import { paramsSelection } from "$lib/selection";
   import { t } from "$lib/i18n";
   import { formatValue, unitKey } from "$lib/format";
 
-  import { loadPref, savePref } from "$lib/prefs";
-
   // V1 : une seule famille dans le catalogue (IAW-6F/16F).
   const params = $derived($catalog[0]?.params ?? []);
-  let selected = $state<Set<string>>(new Set(loadPref<string[]>("params", [])));
-
-  // Restaure la sélection persistée sur la session en cours.
-  $effect(() => {
-    if ($session.phase === "passive_diag" && selected.size > 0) {
-      api.selectParams([...selected]);
-    }
-  });
-
-  function pushSelection() {
-    savePref("params", [...selected]);
-    api.selectParams([...selected]);
-  }
+  const inReplay = $derived($session.phase === "replay");
 
   function toggle(id: string) {
-    if (selected.has(id)) selected.delete(id);
-    else selected.add(id);
-    selected = new Set(selected);
-    pushSelection();
+    paramsSelection.update((set) => {
+      const next = new Set(set);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   function selectAll() {
-    selected = new Set(params.map((p) => p.id));
-    pushSelection();
+    paramsSelection.set(new Set(params.map((p) => p.id)));
   }
 
   function selectNone() {
-    selected = new Set();
-    pushSelection();
+    paramsSelection.set(new Set());
+  }
+
+  // En replay : une ligne est visible si la capture a la valeur à cet
+  // instant. En live : si elle est cochée.
+  function rowActive(id: string): boolean {
+    return inReplay ? id in $session.values : $paramsSelection.has(id);
   }
 
   function display(id: string): string {
@@ -52,15 +44,17 @@
 
 <h1>{$t("params.title")}</h1>
 
-<div class="toolbar">
-  <button class="secondary" onclick={selectAll}>{$t("params.select_all")}</button>
-  <button class="secondary" onclick={selectNone}>{$t("params.select_none")}</button>
-</div>
+{#if !inReplay}
+  <div class="toolbar">
+    <button class="secondary" onclick={selectAll}>{$t("params.select_all")}</button>
+    <button class="secondary" onclick={selectNone}>{$t("params.select_none")}</button>
+  </div>
+{/if}
 
 <table>
   <thead>
     <tr>
-      <th></th>
+      {#if !inReplay}<th></th>{/if}
       <th>{$t("params.parameter")}</th>
       <th>{$t("params.value")}</th>
       <th>{$t("params.unit")}</th>
@@ -68,16 +62,18 @@
   </thead>
   <tbody>
     {#each params as p (p.id)}
-      <tr class:inactive={!selected.has(p.id)}>
-        <td>
-          <input
-            type="checkbox"
-            checked={selected.has(p.id)}
-            onchange={() => toggle(p.id)}
-          />
-        </td>
+      <tr class:inactive={!rowActive(p.id)}>
+        {#if !inReplay}
+          <td>
+            <input
+              type="checkbox"
+              checked={$paramsSelection.has(p.id)}
+              onchange={() => toggle(p.id)}
+            />
+          </td>
+        {/if}
         <td>{$t(p.id)}</td>
-        <td class="value">{selected.has(p.id) ? display(p.id) : ""}</td>
+        <td class="value">{rowActive(p.id) ? display(p.id) : ""}</td>
         <td>{$t(unitKey(p))}</td>
       </tr>
     {/each}

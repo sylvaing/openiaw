@@ -88,7 +88,12 @@ export function reduceSession(
         fault: null,
       };
     case "live_data": {
-      const values = { ...state.values };
+      // Replay : chaque frame est un instantané complet — on REMPLACE,
+      // pour que la marche arrière retire ce qui n'existait pas encore.
+      // Live : les batches ne contiennent que les paramètres interrogés,
+      // on fusionne.
+      const values: Record<string, ParamValue> =
+        state.phase === "replay" ? {} : { ...state.values };
       for (const v of event.values) {
         values[v.id] = v;
       }

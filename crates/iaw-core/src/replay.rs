@@ -105,6 +105,13 @@ pub fn spawn(events: Vec<LogEvent>, tx: Sender<SessionEvent>) -> Result<ReplayHa
     if frames.is_empty() {
         return Err(ReplayError::NoFrames);
     }
+    // Normalisation : la capture démarre à 0, quel que soit le moment de
+    // la session où l'enregistrement a commencé (les t_ms des logs sont
+    // relatifs au début de la session, pas de l'enregistrement).
+    let t0 = frames[0].t_ms;
+    for frame in &mut frames {
+        frame.t_ms -= t0;
+    }
     info!("replay : {} frames, ECU {}", frames.len(), def.name);
 
     let (cmd_tx, cmd_rx) = channel();
@@ -303,10 +310,10 @@ mod tests {
             assert_eq!(ecu, "IAW-6F/16F");
             assert_eq!(car_model, Some("Panda 1108 SPI CA ECE F2"));
         }
-        // Premier frame émis en pause : V_BATT = 14.0
+        // Premier frame émis en pause : V_BATT = 14.0, timeline normalisée à 0.
         let live = wait_for(&rx, |e| matches!(e, SessionEvent::LiveData { .. }));
         if let SessionEvent::LiveData { t_ms, values } = live {
-            assert_eq!(t_ms, 10);
+            assert_eq!(t_ms, 0);
             let batt = values.iter().find(|v| v.id == "V_BATT").unwrap();
             assert!((batt.value - 14.0).abs() < 1e-9);
         }
@@ -316,7 +323,7 @@ mod tests {
         } = pos
         {
             assert!(!playing);
-            assert_eq!(total_ms, 60);
+            assert_eq!(total_ms, 50); // 60 - 10 (normalisé)
         }
         replay.shutdown();
     }
@@ -328,9 +335,9 @@ mod tests {
         wait_for(&rx, |e| matches!(e, SessionEvent::LiveData { .. }));
         replay.send(ReplayCmd::SetSpeed(1000.0));
         replay.send(ReplayCmd::Play);
-        // Frame 2 : batterie 12.5 V + défaut TPS
+        // Frame 2 (t normalisé 50 ms) : batterie 12.5 V + défaut TPS
         let live = wait_for(&rx, |e| {
-            matches!(e, SessionEvent::LiveData { t_ms: 60, .. })
+            matches!(e, SessionEvent::LiveData { t_ms: 50, .. })
         });
         if let SessionEvent::LiveData { values, .. } = live {
             let batt = values.iter().find(|v| v.id == "V_BATT").unwrap();
@@ -349,7 +356,7 @@ mod tests {
                 e,
                 SessionEvent::ReplayPosition {
                     playing: false,
-                    t_ms: 60,
+                    t_ms: 50,
                     ..
                 }
             )
@@ -362,13 +369,49 @@ mod tests {
         let (tx, rx) = channel();
         let replay = spawn(capture(), tx).unwrap();
         wait_for(&rx, |e| matches!(e, SessionEvent::LiveData { .. }));
-        replay.send(ReplayCmd::Seek(60));
+        replay.send(ReplayCmd::Seek(50));
         let live = wait_for(&rx, |e| {
-            matches!(e, SessionEvent::LiveData { t_ms: 60, .. })
+            matches!(e, SessionEvent::LiveData { t_ms: 50, .. })
         });
         if let SessionEvent::LiveData { values, .. } = live {
             let batt = values.iter().find(|v| v.id == "V_BATT").unwrap();
             assert!((batt.value - 12.5).abs() < 1e-9);
+        }
+        replay.shutdown();
+    }
+
+    #[test]
+    fn timeline_is_normalized_to_zero() {
+        // Non-régression : un enregistrement démarré à t=68s de session
+        // doit se rejouer de 0 à (durée de capture), pas de 68s à 68s+d.
+        let events = vec![
+            LogEvent::Session {
+                app: "test".into(),
+                ecu: "IAW-6F/16F".into(),
+                iso: None,
+                codric: None,
+            },
+            LogEvent::Query {
+                t_ms: 68_000,
+                req: 0x0A,
+                resp: 224,
+                ok: true,
+            },
+            LogEvent::Cycle { t_ms: 68_000 },
+            LogEvent::Query {
+                t_ms: 68_500,
+                req: 0x0A,
+                resp: 200,
+                ok: true,
+            },
+            LogEvent::Cycle { t_ms: 68_500 },
+        ];
+        let (tx, rx) = channel();
+        let replay = spawn(events, tx).unwrap();
+        let pos = wait_for(&rx, |e| matches!(e, SessionEvent::ReplayPosition { .. }));
+        if let SessionEvent::ReplayPosition { t_ms, total_ms, .. } = pos {
+            assert_eq!(t_ms, 0, "la position initiale doit être 0");
+            assert_eq!(total_ms, 500, "la durée doit être celle de la capture");
         }
         replay.shutdown();
     }

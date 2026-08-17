@@ -4,9 +4,9 @@
   import "uplot/dist/uPlot.min.css";
   import { catalog } from "$lib/catalog";
   import { session } from "$lib/session";
+  import { graphSelection } from "$lib/selection";
   import { t, tr } from "$lib/i18n";
   import { RingBuffer } from "$lib/ring";
-  import { api } from "$lib/api";
 
   const COLORS = ["#f0b429", "#4cd07d", "#5aa9ff", "#ff7a7a"];
   const CAPACITY = 6000; // ~10 min à 10 Hz
@@ -54,8 +54,9 @@
       [[], ...activeChannels().map(() => [])],
       container,
     );
-    // La sélection de canaux pilote aussi le polling de la session.
-    api.selectParams(activeChannels()).catch(() => {});
+    // Déclare les canaux au gestionnaire central de sélection (union
+    // avec les cases de l'écran Paramètres et le dashboard).
+    graphSelection.set(new Set(activeChannels()));
   }
 
   function redraw() {

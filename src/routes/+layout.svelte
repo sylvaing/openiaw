@@ -9,11 +9,17 @@
 
   let { children } = $props();
 
+  import { initSelectionSync } from "$lib/selection";
+
   onMount(() => {
     let unlisten: (() => void) | undefined;
     api.onSessionEvent(applySessionEvent).then((fn) => (unlisten = fn));
     loadCatalog();
-    return () => unlisten?.();
+    const stopSelectionSync = initSelectionSync();
+    return () => {
+      unlisten?.();
+      stopSelectionSync();
+    };
   });
 
   const tabs = [

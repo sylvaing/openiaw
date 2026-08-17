@@ -46,6 +46,32 @@ describe("reduceSession", () => {
     expect(s.lastTms).toBe(200);
   });
 
+  it("en replay, chaque frame REMPLACE les valeurs (marche arrière fidèle)", () => {
+    // Non-régression : en reculant dans une capture, les paramètres pas
+    // encore enregistrés à cet instant doivent disparaître de l'écran.
+    let s = reduceSession(initialState, {
+      type: "state_changed",
+      state: "replay",
+    });
+    s = reduceSession(s, {
+      type: "live_data",
+      t_ms: 5000,
+      values: [
+        { id: "PERIODE", value: 900, valid: true },
+        { id: "V_BATT", value: 14, valid: true },
+      ],
+    });
+    expect(Object.keys(s.values)).toHaveLength(2);
+    // Seek en arrière : frame où seule la batterie était enregistrée.
+    s = reduceSession(s, {
+      type: "live_data",
+      t_ms: 100,
+      values: [{ id: "V_BATT", value: 12.5, valid: true }],
+    });
+    expect(s.values["PERIODE"]).toBeUndefined();
+    expect(s.values["V_BATT"].value).toBe(12.5);
+  });
+
   it("conserve la panne après déconnexion", () => {
     let s = reduceSession(initialState, {
       type: "fault",
