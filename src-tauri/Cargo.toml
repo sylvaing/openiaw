@@ -27,3 +27,4 @@ tracing.workspace = true
 log = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 chrono = "0.4"
+tauri-plugin-dialog = "2"

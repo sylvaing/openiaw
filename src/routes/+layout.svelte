@@ -22,6 +22,8 @@
     { href: "/errors", key: "nav.errors" },
     { href: "/tests", key: "nav.tests" },
     { href: "/adjust", key: "nav.adjust" },
+    { href: "/dashboard", key: "nav.dashboard" },
+    { href: "/replay", key: "nav.replay" },
   ];
 </script>
 

@@ -13,6 +13,7 @@ pub mod detect;
 pub mod model;
 pub mod protocol;
 pub mod recording;
+pub mod replay;
 pub mod serial;
 pub mod session;
 pub mod sim;

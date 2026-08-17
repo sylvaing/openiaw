@@ -138,6 +138,13 @@ pub enum SessionEvent {
         active: bool,
         events: u64,
     },
+    /// Position courante d'un replay (émis par le moteur de replay).
+    ReplayPosition {
+        t_ms: u64,
+        total_ms: u64,
+        playing: bool,
+        speed: f32,
+    },
     Fault {
         code: FaultCode,
         message: String,

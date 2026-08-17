@@ -1,20 +1,43 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { save } from "@tauri-apps/plugin-dialog";
   import { api, type PortInfo } from "$lib/api";
   import { session } from "$lib/session";
   import { t } from "$lib/i18n";
+  import { loadPref, savePref } from "$lib/prefs";
 
   let ports = $state<PortInfo[]>([]);
-  let selectedPort = $state<string>("");
+  let selectedPort = $state<string>(loadPref("port", ""));
   let simulation = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
 
+  $effect(() => {
+    if (selectedPort) savePref("port", selectedPort);
+  });
+
   async function refreshPorts() {
     ports = await api.listSerialPorts();
+    if (selectedPort && ports.some((p) => p.name === selectedPort)) return;
     const ftdi = ports.find((p) => p.is_ftdi);
-    if (!selectedPort && ftdi) selectedPort = ftdi.name;
-    else if (!selectedPort && ports.length > 0) selectedPort = ports[0].name;
+    if (ftdi) selectedPort = ftdi.name;
+    else if (ports.length > 0) selectedPort = ports[0].name;
+  }
+
+  async function toggleRecording() {
+    if ($session.recording.active) {
+      await api.stopRecording();
+      return;
+    }
+    const stamp = new Date()
+      .toISOString()
+      .slice(0, 16)
+      .replace(/[-:T]/g, "");
+    const path = await save({
+      defaultPath: `openiaw-capture-${stamp}.jsonl`,
+      filters: [{ name: "Capture OpenIAW", extensions: ["jsonl"] }],
+    });
+    if (path) await api.startRecording(path);
   }
 
   onMount(refreshPorts);
@@ -48,10 +71,15 @@
   const isIdle = $derived($session.phase === "disconnected");
 
   // --- Logs de debug ---
-  let logLevel = $state("info");
+  let logLevel = $state(loadPref("logLevel", "info"));
   let exportedPath = $state<string | null>(null);
 
+  onMount(() => {
+    if (logLevel !== "info") api.setLogLevel(logLevel);
+  });
+
   function changeLogLevel() {
+    savePref("logLevel", logLevel);
     api.setLogLevel(logLevel);
   }
 
@@ -130,9 +158,21 @@
         </tbody>
       </table>
     {/if}
-    <button class="secondary" onclick={disconnect} disabled={busy}>
-      {$t("connect.disconnect")}
-    </button>
+    <div class="log-row">
+      <button class="secondary" onclick={disconnect} disabled={busy}>
+        {$t("connect.disconnect")}
+      </button>
+      {#if $session.phase === "passive_diag"}
+        <button
+          class={$session.recording.active ? "danger" : "secondary"}
+          onclick={toggleRecording}
+        >
+          {$session.recording.active
+            ? "⏹ " + $t("record.stop")
+            : "⏺ " + $t("record.start")}
+        </button>
+      {/if}
+    </div>
   </section>
 {/if}
 

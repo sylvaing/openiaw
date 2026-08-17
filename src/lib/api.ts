@@ -35,6 +35,13 @@ export type SessionEvent =
       status: number | null;
     }
   | { type: "recording_state"; active: boolean; events: number }
+  | {
+      type: "replay_position";
+      t_ms: number;
+      total_ms: number;
+      playing: boolean;
+      speed: number;
+    }
   | { type: "fault"; code: string; message: string }
   | { type: "disconnected" };
 
@@ -103,6 +110,11 @@ export const api = {
   stopRecording: () => invoke<void>("stop_recording"),
   onSessionEvent: (handler: (e: SessionEvent) => void): Promise<UnlistenFn> =>
     listen<SessionEvent>("session-event", (event) => handler(event.payload)),
+  loadReplay: (path: string) => invoke<void>("load_replay", { path }),
+  replayCtl: (action: string, value?: number) =>
+    invoke<void>("replay_ctl", { action, value: value ?? null }),
+  exportCsv: (logPath: string, outPath: string, paramIds: string[]) =>
+    invoke<void>("export_csv", { logPath, outPath, paramIds }),
   setLogLevel: (level: string) => invoke<void>("set_log_level", { level }),
   openLogsFolder: () => invoke<void>("open_logs_folder"),
   /** Exporte les logs en ZIP sur le Bureau ; retourne le chemin créé. */

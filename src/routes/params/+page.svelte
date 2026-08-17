@@ -5,11 +5,21 @@
   import { t } from "$lib/i18n";
   import { formatValue, unitKey } from "$lib/format";
 
+  import { loadPref, savePref } from "$lib/prefs";
+
   // V1 : une seule famille dans le catalogue (IAW-6F/16F).
   const params = $derived($catalog[0]?.params ?? []);
-  let selected = $state<Set<string>>(new Set());
+  let selected = $state<Set<string>>(new Set(loadPref<string[]>("params", [])));
+
+  // Restaure la sélection persistée sur la session en cours.
+  $effect(() => {
+    if ($session.phase === "passive_diag" && selected.size > 0) {
+      api.selectParams([...selected]);
+    }
+  });
 
   function pushSelection() {
+    savePref("params", [...selected]);
     api.selectParams([...selected]);
   }
 

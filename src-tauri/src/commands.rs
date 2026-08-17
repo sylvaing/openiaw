@@ -93,6 +93,70 @@ pub fn disconnect(state: State<'_, AppState>) {
             session.shutdown();
         }
     }
+    if let Ok(mut guard) = state.replay.lock() {
+        if let Some(replay) = guard.take() {
+            replay.shutdown();
+        }
+    }
+}
+
+/// Charge une capture JSONL et démarre son replay (en pause).
+#[tauri::command]
+pub fn load_replay(
+    path: PathBuf,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    {
+        let session = state.session.lock().map_err(|e| e.to_string())?;
+        if session.is_some() {
+            return Err("déconnecte la session avant de lancer un replay".into());
+        }
+    }
+    let mut guard = state.replay.lock().map_err(|e| e.to_string())?;
+    if let Some(previous) = guard.take() {
+        previous.shutdown();
+    }
+    let events = iaw_core::recording::read_log(&path).map_err(|e| e.to_string())?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let handle = iaw_core::replay::spawn(events, tx).map_err(|e| e.to_string())?;
+    *guard = Some(handle);
+    std::thread::Builder::new()
+        .name("iaw-replay-bridge".into())
+        .spawn(move || {
+            for event in rx {
+                let done = matches!(event, SessionEvent::Disconnected);
+                let _ = app.emit("session-event", UiEvent { event: &event });
+                if done {
+                    break;
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Pilote le replay : `play`, `pause`, `speed` (value), `seek` (value en ms).
+#[tauri::command]
+pub fn replay_ctl(
+    action: String,
+    value: Option<f64>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    use iaw_core::replay::ReplayCmd;
+    let guard = state.replay.lock().map_err(|e| e.to_string())?;
+    let Some(replay) = guard.as_ref() else {
+        return Err("aucun replay en cours".into());
+    };
+    let cmd = match action.as_str() {
+        "play" => ReplayCmd::Play,
+        "pause" => ReplayCmd::Pause,
+        "speed" => ReplayCmd::SetSpeed(value.unwrap_or(1.0) as f32),
+        "seek" => ReplayCmd::Seek(value.unwrap_or(0.0) as u64),
+        other => return Err(format!("action replay inconnue : {other}")),
+    };
+    replay.send(cmd);
+    Ok(())
 }
 
 fn send(state: &State<'_, AppState>, cmd: SessionCmd) -> Result<(), String> {

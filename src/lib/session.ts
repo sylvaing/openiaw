@@ -9,7 +9,8 @@ export type Phase =
   | "disconnected"
   | "waiting_iso"
   | "initializing"
-  | "passive_diag";
+  | "passive_diag"
+  | "replay";
 
 export interface EcuInfo {
   ecu: string;
@@ -40,6 +41,13 @@ export interface SessionState {
   recording: { active: boolean; events: number };
   /** État d'exécution par id de test/réglage. */
   runs: Record<string, RunState>;
+  /** Position de lecture quand un replay est chargé. */
+  replay: {
+    tMs: number;
+    totalMs: number;
+    playing: boolean;
+    speed: number;
+  } | null;
 }
 
 export const initialState: SessionState = {
@@ -53,6 +61,7 @@ export const initialState: SessionState = {
   fault: null,
   recording: { active: false, events: 0 },
   runs: {},
+  replay: null,
 };
 
 /** Applique un événement de session à l'état courant (pur). */
@@ -114,6 +123,16 @@ export function reduceSession(
       return {
         ...state,
         recording: { active: event.active, events: event.events },
+      };
+    case "replay_position":
+      return {
+        ...state,
+        replay: {
+          tMs: event.t_ms,
+          totalMs: event.total_ms,
+          playing: event.playing,
+          speed: event.speed,
+        },
       };
     case "disconnected":
       return {

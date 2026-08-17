@@ -9,6 +9,7 @@ pub fn run_impl() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             // Construit en Trace : le tri se fait à chaud via
             // log::set_max_level (commande set_log_level).
@@ -44,6 +45,8 @@ pub fn run_impl() {
             commands::start_recording,
             commands::stop_recording,
             commands::export_csv,
+            commands::load_replay,
+            commands::replay_ctl,
             logs::set_log_level,
             logs::open_logs_folder,
             logs::export_logs_zip,
