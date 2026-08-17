@@ -6,8 +6,8 @@ IAW-Scan 2 (IES_2 v0.85, C# WinForms .NET 2.0, licence BSD 3-clauses, Tomasz Orc
 
 Décisions actées avec l'utilisateur :
 - Stack : Tauri v2 (app standalone, webview système, cœur Rust).
-- Les **6 familles d'ECU** portées d'emblée : iaw16f, iaw18f, iaw8f_68, iaw18fd, iaw04k, code (immobilizer FIAT CODE).
-- V1 = **parité IES_2** (live data sélectifs, défauts lecture/effacement, tests actionneurs, réglages, log CSV, simulation) **+ replay des logs + dashboard jauges**.
+- **V1 recentrée (décision du 17/08/2026) : support de la seule famille IAW-6F/16F** — celle de la Fiat Panda 1.1 (1108 FIRE SPI) de 1996 de Sylvain (`Panda 1108 SPI CA ECE F2`, ISO `55D0850B9449`), immobilizer FIAT CODE du 16F inclus (requêtes 0x71/0x72). L'architecture reste multi-ECU (catalogue `EcuDef`, cascade de détection) mais un seul def est porté et testé. Les 5 autres familles (iaw18f, iaw8f_68, iaw18fd, iaw04k, code standalone) passent en **V2** — portage mécanique ultérieur, le gros du travail structurel étant fait en V1.
+- V1 = **parité IES_2 sur le 16F** (live data sélectifs, défauts lecture/effacement, tests actionneurs, réglages, log CSV, simulation) **+ replay des logs + dashboard jauges**.
 - i18n EN + FR (import des 8 traductions legacy plus tard).
 - **Sources privées, pas d'objectif open source.** Obligations BSD conservées : copyright + notice + disclaimer de Tomasz Orczyk reproduits dans la boîte "À propos" et un fichier `THIRD-PARTY-NOTICES` livré avec l'app ; pas d'usage du nom de l'auteur en promotion.
 - Matériel : câble KKL VAG-COM USB (FTDI) + adaptateur FIAT 3 broches — écho toujours présent, déjà validé sous Windows avec IES_2.
@@ -37,8 +37,8 @@ openiaw/
 │       ├── decode.rs           # interpréteur Formula + 3 variantes d'error-decode + table NTC
 │       ├── model.rs            # ParamDef, TestDef, AdjustDef, ErrorDef, EcuDef
 │       ├── recording.rs        # log brut JSONL + export CSV
-│       └── defs/               # 1 module par famille : iaw16f.rs, iaw18f.rs, iaw18fd.rs,
-│                               #   iaw8f_68.rs, iaw04k.rs, code.rs + ECU_CATALOG
+│       └── defs/               # 1 module par famille — V1 : iaw16f.rs seul + ECU_CATALOG
+│                               #   (V2 : iaw18f.rs, iaw18fd.rs, iaw8f_68.rs, iaw04k.rs, code.rs)
 ├── src-tauri/                  # app Tauri : commands.rs, bridge.rs (thread↔events), state.rs
 ├── src/                        # frontend Svelte 5 + TS + Vite
 │   ├── lib/ (api.ts, stores/, components/, gauges/, charts/)
@@ -83,9 +83,9 @@ Plugins : `tauri-plugin-dialog`, `tauri-plugin-store` (préférences : port, par
 - Suivi de couverture : `cargo-llvm-cov` pour Rust et couverture vitest pour le front, rapportées en CI (seuil indicatif à viser sur iaw-core : >90 % ; l'objectif est la couverture réelle des chemins protocole/décodage, pas le chiffre).
 
 **Backend Rust (iaw-core)** :
-1. **Unitaires decode** : table de fixtures `(octets bruts) → valeur attendue` pour chaque paramètre de chaque famille, calculées depuis le C# avec référence `fichier:ligne` en commentaire (~200 assertions). Bitmaps d'erreurs synthétiques couvrant les 3 variantes de décodage.
+1. **Unitaires decode** : table de fixtures `(octets bruts) → valeur attendue` pour chaque paramètre de chaque famille portée (V1 : 16F, ~60 assertions ; V2 : les autres familles au fur et à mesure), calculées depuis le C# avec référence `fichier:ligne` en commentaire. Bitmaps d'erreurs synthétiques couvrant les variantes de décodage portées (V1 : Style16F + StyleCode).
 2. **Unitaires protocole** : séquence d'init (octets ET ordre des délais), gestion d'écho, lecture ISO/CODRIC (y compris sentinel 16F et variante 04K), timeouts, purge de buffer — chaque fonction de `protocol.rs` testée isolément contre un transport mock.
-3. **Intégration contre SimTransport** : cascade de détection (1 profil sim par famille + ISO inconnu), scheduler (union dédupliquée des requêtes, erreurs tous les 5 cycles), CommLost après exactement 2 échecs, ADM (succès/timeout/cancel en cours de test), réglages avec readback, fautes injectées (octets corrompus, écho manquant, déconnexion en plein cycle).
+3. **Intégration contre SimTransport** : cascade de détection (1 profil sim par famille portée + ISO inconnu), scheduler (union dédupliquée des requêtes, erreurs tous les 5 cycles), CommLost après exactement 2 échecs, ADM (succès/timeout/cancel en cours de test), réglages avec readback, fautes injectées (octets corrompus, écho manquant, déconnexion en plein cycle).
 4. **Golden replay** : logs JSONL (synthétiques puis captures réelles dans `tests/fixtures/`) rejoués, sortie décodée comparée en snapshot — toute évolution du décodeur est validée contre les captures réelles accumulées.
 
 **Frontend** :
@@ -120,11 +120,12 @@ Objectif : pouvoir diagnostiquer un problème terrain **uniquement à partir des
 | Jalon | Contenu | Taille | Critère "voiture réelle" |
 |---|---|---|---|
 | **M0** | Scaffold workspace + app Tauri qui boote + trait Transport + CI verte 3 OS + THIRD-PARTY-NOTICES (BSD Orczyk) | S | — |
-| **M1** | iaw-core complet : 6 EcuDef portés, decode + suite de tests complète, SerialTransport, SimTransport, session/scheduler/détection, recording, instrumentation `tracing` (TRACE octets → INFO session), CLI de probe | **L** | GATE : ISO vu à 1200 bauds, init OK, ISO/CODRIC lus, valeurs plausibles au ralenti (macOS) |
+| **M1** | iaw-core : EcuDef **iaw16f** porté (immo 16F inclus), decode + suite de tests complète, SerialTransport, SimTransport, session/scheduler/détection (structure multi-ECU, 1 famille branchée), recording, instrumentation `tracing` (TRACE octets → INFO session), CLI de probe | **M** | GATE : ISO vu à 1200 bauds, init OK, ISO/CODRIC lus, valeurs plausibles au ralenti sur la Panda (macOS) |
 | **M2** | Bridge Tauri, écrans Connect + Parameters + Graphs, i18n EN/FR, mode simulation dans l'UI, logs fichier (plugin-log) + réglage du niveau + bouton "Ouvrir les logs" + export ZIP sur le Bureau avec notification, tests vitest des stores | M | Session live complète en GUI, soak 30 min enregistré |
 | **M3** | Écrans Errors/Tests/Adjustments, effacement, flux ADM bout en bout, garde-fous | M | Défaut provoqué lu et effacé, 2 tests actionneurs depuis la GUI |
 | **M4** | Replay (transport + UI), Dashboard jauges, export CSV, préférences persistées | M | Replay identique au live sur les captures M2/M3 |
 | **M5** | Packaging 3 OS, docs (README/HARDWARE/PROTOCOL), import traductions legacy, signature optionnelle | S-M | Install depuis une Release GitHub → connexion à la voiture |
+| **V2** | Portage des 5 autres familles (iaw18f, iaw8f_68, iaw18fd, iaw04k, code standalone) : defs + fixtures + profils sim, décodage Style18F, chemin 04K sans init lent | M | Validation communautaire/opportuniste (pas de véhicule de test à disposition) |
 
 ## Risques & parades
 
