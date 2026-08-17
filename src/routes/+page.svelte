@@ -1,156 +1,162 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { onMount } from "svelte";
+  import { api, type PortInfo } from "$lib/api";
+  import { session } from "$lib/session";
+  import { t } from "$lib/i18n";
 
-  let name = $state("");
-  let greetMsg = $state("");
+  let ports = $state<PortInfo[]>([]);
+  let selectedPort = $state<string>("");
+  let simulation = $state(false);
+  let busy = $state(false);
+  let error = $state<string | null>(null);
 
-  async function greet(event: Event) {
-    event.preventDefault();
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    greetMsg = await invoke("greet", { name });
+  async function refreshPorts() {
+    ports = await api.listSerialPorts();
+    const ftdi = ports.find((p) => p.is_ftdi);
+    if (!selectedPort && ftdi) selectedPort = ftdi.name;
+    else if (!selectedPort && ports.length > 0) selectedPort = ports[0].name;
   }
+
+  onMount(refreshPorts);
+
+  async function connect() {
+    error = null;
+    busy = true;
+    try {
+      await api.connect(
+        simulation
+          ? { kind: "simulation" }
+          : { kind: "serial", port: selectedPort },
+      );
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function disconnect() {
+    busy = true;
+    try {
+      await api.disconnect();
+    } finally {
+      busy = false;
+    }
+  }
+
+  const connectedInfo = $derived($session.ecu);
+  const isIdle = $derived($session.phase === "disconnected");
 </script>
 
-<main class="container">
-  <h1>Welcome to Tauri + Svelte</h1>
+<h1>{$t("connect.title")}</h1>
 
-  <div class="row">
-    <a href="https://vite.dev" target="_blank">
-      <img src="/vite.svg" class="logo vite" alt="Vite Logo" />
-    </a>
-    <a href="https://tauri.app" target="_blank">
-      <img src="/tauri.svg" class="logo tauri" alt="Tauri Logo" />
-    </a>
-    <a href="https://svelte.dev" target="_blank">
-      <img src="/svelte.svg" class="logo svelte-kit" alt="SvelteKit Logo" />
-    </a>
-  </div>
-  <p>Click on the Tauri, Vite, and SvelteKit logos to learn more.</p>
+{#if isIdle}
+  <section class="card">
+    <label class="sim">
+      <input type="checkbox" bind:checked={simulation} />
+      {$t("connect.simulation")}
+    </label>
 
-  <form class="row" onsubmit={greet}>
-    <input id="greet-input" placeholder="Enter a name..." bind:value={name} />
-    <button type="submit">Greet</button>
-  </form>
-  <p>{greetMsg}</p>
-</main>
+    {#if !simulation}
+      <div class="port-row">
+        <label for="port">{$t("connect.port")}</label>
+        <select id="port" bind:value={selectedPort}>
+          {#if ports.length === 0}
+            <option value="" disabled>{$t("connect.no_ports")}</option>
+          {/if}
+          {#each ports as p}
+            <option value={p.name}>
+              {p.name}{p.is_ftdi ? " ✓ FTDI" : ""}
+            </option>
+          {/each}
+        </select>
+        <button class="secondary" onclick={refreshPorts}>
+          {$t("connect.refresh")}
+        </button>
+      </div>
+      <p class="hint">{$t("connect.hint_ignition")}</p>
+    {/if}
+
+    <button
+      onclick={connect}
+      disabled={busy || (!simulation && !selectedPort)}
+    >
+      {$t("connect.connect")}
+    </button>
+    {#if error}<p class="error">{error}</p>{/if}
+  </section>
+{:else}
+  <section class="card">
+    {#if connectedInfo}
+      <table class="identity">
+        <tbody>
+          <tr>
+            <th>{$t("connect.ecu")}</th>
+            <td>{connectedInfo.ecu} — {connectedInfo.ecuLong}</td>
+          </tr>
+          <tr>
+            <th>{$t("connect.car")}</th>
+            <td>{connectedInfo.carModel ?? "—"}</td>
+          </tr>
+          <tr>
+            <th>{$t("connect.iso")}</th>
+            <td>{connectedInfo.iso ?? "—"}</td>
+          </tr>
+          <tr>
+            <th>{$t("connect.codric")}</th>
+            <td>{connectedInfo.codric ?? "—"}</td>
+          </tr>
+          <tr>
+            <th>{$t("connect.immo")}</th>
+            <td>
+              {connectedInfo.hasImmo
+                ? $t("connect.immo_present")
+                : $t("connect.immo_absent")}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    {/if}
+    <button class="secondary" onclick={disconnect} disabled={busy}>
+      {$t("connect.disconnect")}
+    </button>
+  </section>
+{/if}
 
 <style>
-.logo.vite:hover {
-  filter: drop-shadow(0 0 2em #747bff);
-}
-
-.logo.svelte-kit:hover {
-  filter: drop-shadow(0 0 2em #ff3e00);
-}
-
-:root {
-  font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
-
-  color: #0f0f0f;
-  background-color: #f6f6f6;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
-}
-
-.container {
-  margin: 0;
-  padding-top: 10vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: center;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: 0.75s;
-}
-
-.logo.tauri:hover {
-  filter: drop-shadow(0 0 2em #24c8db);
-}
-
-.row {
-  display: flex;
-  justify-content: center;
-}
-
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-
-a:hover {
-  color: #535bf2;
-}
-
-h1 {
-  text-align: center;
-}
-
-input,
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  color: #0f0f0f;
-  background-color: #ffffff;
-  transition: border-color 0.25s;
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.2);
-}
-
-button {
-  cursor: pointer;
-}
-
-button:hover {
-  border-color: #396cd8;
-}
-button:active {
-  border-color: #396cd8;
-  background-color: #e8e8e8;
-}
-
-input,
-button {
-  outline: none;
-}
-
-#greet-input {
-  margin-right: 5px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f6f6f6;
-    background-color: #2f2f2f;
+  .card {
+    background: #1d2229;
+    border: 1px solid #2c333d;
+    border-radius: 10px;
+    padding: 1.25rem;
+    max-width: 34rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
   }
-
-  a:hover {
-    color: #24c8db;
+  .port-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
   }
-
-  input,
-  button {
-    color: #ffffff;
-    background-color: #0f0f0f98;
+  select {
+    flex: 1;
+    background: #14171c;
+    color: #e6e8eb;
+    border: 1px solid #2c333d;
+    border-radius: 6px;
+    padding: 0.4rem;
   }
-  button:active {
-    background-color: #0f0f0f69;
+  .hint {
+    color: #8a939e;
+    font-size: 0.9rem;
+    margin: 0;
   }
-}
-
+  .error {
+    color: #ff8484;
+    margin: 0;
+  }
+  .identity th {
+    width: 12rem;
+  }
 </style>

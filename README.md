@@ -11,18 +11,27 @@ via un câble KKL USB (FTDI) et un adaptateur FIAT 3 broches.
 > depuis IAW-Scan 2 restent couvertes par la licence BSD 3-clauses de leur auteur —
 > voir [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-## État
+## État (17/08/2026)
 
 Pré-alpha — voir le plan de développement dans [docs/PLAN.md](docs/PLAN.md).
 
 | Jalon | Contenu | État |
 |---|---|---|
-| M0 | Scaffold workspace, app qui boote, CI | à faire |
-| M1 | Cœur protocole (iaw-core) + simulateur + CLI de probe | à faire |
-| M2 | UI : connexion, paramètres live, graphes | à faire |
-| M3 | Défauts, tests actionneurs, réglages | à faire |
-| M4 | Replay, dashboard jauges, export CSV | à faire |
-| M5 | Packaging 3 OS, docs | à faire |
+| M0 | Scaffold workspace, app qui boote, CI 3 OS | ✅ terminé |
+| M1 | Cœur protocole (iaw-core) : defs 16F, session, simulateur, série, recording, CLI de probe | ✅ code complet (46 tests) — ⏳ **gate matériel en attente** (essai sur la Panda) |
+| M2 | UI : connexion, paramètres live, graphes, i18n, logs debug | 🔨 en cours |
+| M3 | Défauts, tests actionneurs, réglages (UI) | à faire |
+| M4 | Replay, dashboard jauges, export CSV (UI) | à faire |
+| M5 | Packaging 3 OS, docs, traductions legacy | à faire |
+| V2 | Autres familles d'ECU (18F, 8F_68, 18FD, 04K, CODE standalone) | à faire |
+
+### Reste à faire notable
+
+- **Gate matériel M1** : sur la Panda, `cargo run -p iaw-core --example probe -- --list`
+  puis `probe /dev/cu.usbserial-XXXX --seconds 60 --record capture-panda.jsonl`.
+  La capture devient une fixture de non-régression (`tests/fixtures/`).
+- M2 : export ZIP des logs sur le Bureau + notification ; tests vitest.
+- M4 : ReplayTransport (relecture des captures JSONL dans toute l'UI).
 
 ## Développement
 
