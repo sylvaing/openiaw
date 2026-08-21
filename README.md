@@ -11,9 +11,14 @@ via un câble KKL USB (FTDI) et un adaptateur FIAT 3 broches.
 > depuis IAW-Scan 2 restent couvertes par la licence BSD 3-clauses de leur auteur —
 > voir [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-## État (17/08/2026)
+## Documentation
 
-Pré-alpha — voir le plan de développement dans [docs/PLAN.md](docs/PLAN.md).
+- [docs/STATUS.md](docs/STATUS.md) — **état détaillé : fait / reste à faire**
+- [docs/PROTOCOL.md](docs/PROTOCOL.md) — le protocole IAW rétro-ingéniéré
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — structure du code et décisions
+- [docs/PLAN.md](docs/PLAN.md) — le plan de développement d'origine
+
+## État (17/08/2026)
 
 | Jalon | Contenu | État |
 |---|---|---|
