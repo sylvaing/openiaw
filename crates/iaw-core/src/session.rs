@@ -194,7 +194,10 @@ fn run(mut t: Box<dyn Transport>, cmds: Receiver<SessionCmd>, events: Sender<Ses
     emit(SessionEvent::StateChanged {
         state: "waiting_iso",
     });
-    let iso = match wait_iso(t.as_mut(), &cmds) {
+    // Commandes reçues avant la connexion (ex. StartRecording du probe) :
+    // mises de côté, rejouées en tête de la boucle passive.
+    let mut deferred: Vec<SessionCmd> = Vec::new();
+    let iso = match wait_iso(t.as_mut(), &cmds, &mut deferred) {
         IsoWait::Cancelled => {
             emit(SessionEvent::Disconnected);
             return;
@@ -265,7 +268,16 @@ fn run(mut t: Box<dyn Transport>, cmds: Receiver<SessionCmd>, events: Sender<Ses
     emit(SessionEvent::StateChanged {
         state: "passive_diag",
     });
-    passive_loop(t.as_mut(), def, has_immo, iso, codric, &cmds, &events);
+    passive_loop(
+        t.as_mut(),
+        def,
+        has_immo,
+        iso,
+        codric,
+        deferred,
+        &cmds,
+        &events,
+    );
     emit(SessionEvent::Disconnected);
 }
 
@@ -276,7 +288,13 @@ enum IsoWait {
 }
 
 /// Attend le broadcast ISO à 1200 bauds. Réf. `frmMain.cs:549-603`.
-fn wait_iso(t: &mut dyn Transport, cmds: &Receiver<SessionCmd>) -> IsoWait {
+/// Les commandes autres que Disconnect arrivées pendant l'attente sont
+/// empilées dans `deferred` pour être traitées une fois connecté.
+fn wait_iso(
+    t: &mut dyn Transport,
+    cmds: &Receiver<SessionCmd>,
+    deferred: &mut Vec<SessionCmd>,
+) -> IsoWait {
     if t.set_baud(INIT_BAUD).is_err() {
         return IsoWait::TimedOut;
     }
@@ -288,7 +306,8 @@ fn wait_iso(t: &mut dyn Transport, cmds: &Receiver<SessionCmd>) -> IsoWait {
             Ok(SessionCmd::Disconnect) | Err(TryRecvError::Disconnected) => {
                 return IsoWait::Cancelled
             }
-            _ => {}
+            Ok(cmd) => deferred.push(cmd),
+            Err(TryRecvError::Empty) => {}
         }
         match t.read_byte() {
             Ok(b) if bytes.is_empty() => {
@@ -321,6 +340,7 @@ fn passive_loop(
     has_immo: bool,
     iso: Option<String>,
     codric: Option<String>,
+    deferred: Vec<SessionCmd>,
     cmds: &Receiver<SessionCmd>,
     events: &Sender<SessionEvent>,
 ) {
@@ -337,11 +357,16 @@ fn passive_loop(
     let mut comm_errors: u32 = 0;
     let mut cycle: u32 = 0;
     let mut recorder: Option<Recorder> = None;
+    let mut deferred: std::collections::VecDeque<SessionCmd> = deferred.into();
 
     loop {
-        // -- Commandes en attente --------------------------------------
+        // -- Commandes en attente (différées d'abord) --------------------
         loop {
-            match cmds.try_recv() {
+            let cmd = match deferred.pop_front() {
+                Some(c) => Ok(c),
+                None => cmds.try_recv(),
+            };
+            match cmd {
                 Ok(SessionCmd::Disconnect) | Err(TryRecvError::Disconnected) => {
                     if let Some(mut rec) = recorder.take() {
                         let _ = rec.flush();
@@ -876,6 +901,39 @@ mod tests {
             assert_eq!(status, Some(130));
         }
         session.shutdown();
+    }
+
+    #[test]
+    fn recording_requested_before_connection_is_honored() {
+        // Régression : le probe envoie StartRecording pendant waiting_iso ;
+        // wait_iso consommait la commande sans la traiter → aucun fichier
+        // créé malgré une connexion réussie (constaté sur la Panda, 06/09).
+        let dir = std::env::temp_dir().join("openiaw-test-session");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("capture-early.jsonl");
+        std::fs::remove_file(&path).ok();
+        let sim = SharedSim::new();
+        let (tx, rx) = channel();
+        let session = spawn(Box::new(sim), tx);
+        // Envoyées avant tout événement, donc pendant l'attente de l'ISO.
+        session.send(SessionCmd::StartRecording(path.clone()));
+        session.send(SessionCmd::SetSelectedParams(vec!["V_BATT".into()]));
+        wait_for(&rx, |e| {
+            matches!(e, SessionEvent::RecordingState { active: true, .. })
+        });
+        wait_for(&rx, |e| matches!(e, SessionEvent::LiveData { .. }));
+        session.send(SessionCmd::StopRecording);
+        wait_for(&rx, |e| {
+            matches!(e, SessionEvent::RecordingState { active: false, .. })
+        });
+        session.shutdown();
+        let events = crate::recording::read_log(&path).unwrap();
+        assert!(
+            matches!(&events[0], LogEvent::Session { ecu, .. } if ecu == "IAW-6F/16F"),
+            "l'entête doit porter l'ECU identifié"
+        );
+        assert!(events.iter().any(|e| matches!(e, LogEvent::Query { .. })));
+        std::fs::remove_file(&path).ok();
     }
 
     #[test]

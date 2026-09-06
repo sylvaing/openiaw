@@ -1,8 +1,9 @@
-# État d'avancement — 17/08/2026
+# État d'avancement — 06/09/2026
 
-Résumé : **M0 → M4 terminés** (validés en mode Simulation), ~88 tests verts,
-CI verte sur macOS/Linux/Windows. Il reste M5 (packaging/docs/traductions),
-le **gate matériel** sur la Panda, et la V2 (autres familles d'ECU).
+Résumé : **M0 → M4 terminés**, **gate matériel M1 validé sur véhicule réel**
+(Punto 55 1.1 SPI, 06/09), ~89 tests verts, CI verte sur macOS/Linux/Windows.
+Il reste la capture-fixture réelle, M5 (packaging/docs/traductions) et la V2
+(autres familles d'ECU).
 
 ## Fait
 
@@ -19,7 +20,7 @@ Workspace cargo (iaw-core + src-tauri + SvelteKit), CI 3 OS bloquante
   simulateur, protocole complet (réveil, query/écho, ISO/CODRIC, ADM),
   session (machine à états + scheduler + CommLost), détection, enregistrement
   JSONL, CLI de probe (`cargo run -p iaw-core --example probe`).
-- ⏳ **Gate matériel en attente** (voir Reste à faire).
+- ✅ **Gate matériel validé le 06/09 sur la Punto** (voir plus bas).
 
 ### M2 — UI de base + logs (17/08)
 Bridge Tauri (commandes + relais d'événements), écrans Connexion (ports
@@ -54,16 +55,30 @@ dashboard 6 jauges SVG + barre papillon + voyants, préférences persistées
   de défauts dérivées du brut, formules de décodage en pied de fichier.
   Entête JSONL : champ `date` ajouté (rétro-compatible).
 
+### Gate matériel M1 — validé sur route (06/09)
+Probe branché sur la **Fiat Punto 55 1.1 SPI** de Sylvain (câble KKL FTDI,
+`/dev/cu.usbserial-A50285BI`) : broadcast ISO reçu à 1200 bauds, réveil OK,
+ISO `55D085029440` + CODRIC `6160206301` lus, modèle détecté
+`Punto 55 1.1 SPI 5M/6M ECE F2`, FIAT CODE présent, valeurs plausibles
+contact mis moteur arrêté (eau 27 °C, batterie 12 V, papillon 7°), défaut
+mémorisé `ErrLinkDown [S]`. Véhicules : la voiture d'essai IAW est la
+**Punto** (la Panda du foyer est une 2013, hors périmètre pré-OBD2).
+
+Bug trouvé et corrigé à cette occasion : `--record` du probe ne produisait
+jamais de fichier — `wait_iso` consommait et jetait les commandes reçues
+pendant l'attente de l'ISO (dont `StartRecording` envoyé au lancement).
+Les commandes pré-connexion sont maintenant différées puis rejouées une
+fois connecté ; test de non-régression
+`recording_requested_before_connection_is_honored`.
+
 ## Reste à faire
 
-### 1. Gate matériel M1 (Sylvain + la Panda + câble KKL)
+### 1. Capture réelle de référence (Sylvain + la Punto)
 ```
-cargo run -p iaw-core --example probe -- --list
-cargo run -p iaw-core --example probe -- /dev/cu.usbserial-XXXX --seconds 60 --record capture-panda.jsonl
+cargo run -p iaw-core --example probe -- /dev/cu.usbserial-A50285BI --seconds 60 --record capture-punto.jsonl
 ```
-Critères : ISO vu à 1200 bauds, init OK, ISO/CODRIC lus, valeurs plausibles.
 La capture devient la première fixture réelle (`tests/fixtures/` à créer).
-L'app graphique fonctionne aussi directement sur le port série.
+Aucune capture réelle n'existe encore à ce jour.
 `RUST_LOG=trace` pour le dump octet par octet en cas de problème.
 
 ### 2. M5 — Packaging & docs
