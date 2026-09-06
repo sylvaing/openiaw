@@ -78,15 +78,22 @@ impl Recorder {
 /// Lit un log brut complet.
 pub fn read_log(path: &Path) -> std::io::Result<Vec<LogEvent>> {
     let reader = BufReader::new(File::open(path)?);
+    let lines: Vec<String> = reader.lines().collect::<Result<_, _>>()?;
     let mut events = Vec::new();
-    for line in reader.lines() {
-        let line = line?;
+    for (i, line) in lines.iter().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
-        let event: LogEvent = serde_json::from_str(&line)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        events.push(event);
+        match serde_json::from_str::<LogEvent>(line) {
+            Ok(event) => events.push(event),
+            // Un enregistrement interrompu (Ctrl-C, coupure) laisse sa
+            // dernière ligne tronquée : on la tolère. Une ligne corrompue
+            // en milieu de fichier reste une erreur.
+            Err(_) if i + 1 == lines.len() => break,
+            Err(e) => {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, e));
+            }
+        }
     }
     Ok(events)
 }

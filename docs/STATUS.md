@@ -71,14 +71,28 @@ Les commandes pré-connexion sont maintenant différées puis rejouées une
 fois connecté ; test de non-régression
 `recording_requested_before_connection_is_honored`.
 
+### Première fixture réelle (06/09 après-midi)
+Trois captures probe refaites sur la Punto avec le `--record` corrigé. La
+dernière est versionnée :
+`crates/iaw-core/tests/fixtures/punto55-20260906-contact.jsonl` + tests
+golden (`golden_punto.rs`) : identité de l'entête, valeurs décodées exactes
+(V_BATT 12.625 V, eau 54 °C moteur chaud arrêté, PERIODE 0), une ligne CSV
+par cycle. La fixture garde sa fin tronquée (probe interrompu) : `read_log`
+tolère désormais la dernière ligne coupée d'un enregistrement interrompu
+(2e bug terrain corrigé — le replay refusait ces fichiers).
+
+Leçon d'usage : l'ISO complet (→ modèle de voiture) n'est vu que si le
+contact est mis PENDANT `waiting_iso` — l'ECU ne l'émet qu'une fois à la
+mise du contact. Contact déjà mis = sentinelle `55D085??????`, famille
+détectée via CODRIC mais modèle inconnu.
+
 ## Reste à faire
 
-### 1. Capture réelle de référence (Sylvain + la Punto)
-```
-cargo run -p iaw-core --example probe -- /dev/cu.usbserial-A50285BI --seconds 60 --record capture-punto.jsonl
-```
-La capture devient la première fixture réelle (`tests/fixtures/` à créer).
-Aucune capture réelle n'existe encore à ce jour.
+### 1. Capture de référence « complète » (Sylvain + la Punto)
+Refaire une capture avec la procédure contact (couper le contact ~10 s,
+lancer le probe, remettre le contact sur `waiting_iso`) pour avoir l'ISO
+complet, idéalement avec démarrage moteur pendant la fenêtre : fixture
+riche (régime, injection, papillon) pour compléter la fixture contact-mis.
 `RUST_LOG=trace` pour le dump octet par octet en cas de problème.
 
 ### 2. M5 — Packaging & docs

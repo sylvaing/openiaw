@@ -31,5 +31,6 @@ Thumbs.db
 .vscode/
 *.swp
 
-# Logs & captures locales
+# Logs & captures locales (les fixtures versionnées vivent dans tests/fixtures/)
 *.log
+/capture-*.jsonl
