@@ -72,6 +72,10 @@ jobs:
     needs: verify
     permissions:
       contents: write
+    env:
+      # `secrets` n'est pas lisible depuis le `if` d'une étape : on en tire
+      # un drapeau au niveau du job, qui l'est.
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -114,19 +118,28 @@ jobs:
       - name: Dépendances npm
         run: npm ci
 
+      # Ces variables ne sont exportées que si un certificat est réellement
+      # fourni. Définies à vide, elles ne sont pas neutres : le bundler Rust
+      # ne distingue pas « vide » de « absent », tente l'import du certificat
+      # et fait échouer la construction (vu le 20/09). Sans elles, la .dmg
+      # sort simplement non signée — voir docs/RELEASE.md.
+      - name: Exporter les secrets de signature macOS
+        if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
+        run: |
+          {
+            echo "APPLE_CERTIFICATE=${{ secrets.APPLE_CERTIFICATE }}"
+            echo "APPLE_CERTIFICATE_PASSWORD=${{ secrets.APPLE_CERTIFICATE_PASSWORD }}"
+            echo "APPLE_SIGNING_IDENTITY=${{ secrets.APPLE_SIGNING_IDENTITY }}"
+            echo "APPLE_ID=${{ secrets.APPLE_ID }}"
+            echo "APPLE_PASSWORD=${{ secrets.APPLE_PASSWORD }}"
+            echo "APPLE_TEAM_ID=${{ secrets.APPLE_TEAM_ID }}"
+          } >> "$GITHUB_ENV"
+
       - name: Construction et publication
         id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Signature macOS : renseigner ces secrets pour signer et notariser.
-          # Tant qu'ils sont vides, la .dmg sort non signée (voir docs/RELEASE.md).
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           # Sans tag (lancement manuel), tauri-action se contente de
           # construire : aucune release n'est créée, les paquets partent en

@@ -69,10 +69,16 @@ notarisée. Au premier lancement : **clic droit sur OpenIAW → Ouvrir**, puis
 confirmer. Un double-clic direct affiche un refus de Gatekeeper sans
 proposer d'ouvrir quand même.
 
-Pour signer plus tard, aucun changement de workflow n'est nécessaire : les
-variables sont déjà câblées dans `release.yml`, il suffit de renseigner les
-secrets du dépôt `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
-`APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` et `APPLE_TEAM_ID`.
+Pour signer plus tard, aucun changement de workflow n'est nécessaire : il
+suffit de renseigner les secrets du dépôt `APPLE_CERTIFICATE`,
+`APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
+`APPLE_PASSWORD` et `APPLE_TEAM_ID`. `release.yml` ne les exporte que si
+`APPLE_CERTIFICATE` est non vide.
+
+> Ce détour n'est pas une coquetterie : exporter ces variables à vide fait
+> **échouer** la construction macOS. Le bundler Rust lit
+> `std::env::var("APPLE_CERTIFICATE")`, qui répond `Ok("")` pour une variable
+> définie mais vide, et tente alors d'importer un certificat inexistant.
 
 ## Linux : accès au câble
 
