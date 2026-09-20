@@ -70,8 +70,6 @@ jobs:
   build:
     name: Paquets (${{ matrix.os }})
     needs: verify
-    # Pas de publication sur workflow_dispatch : la vérification suffit.
-    if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: write
     strategy:
@@ -117,6 +115,7 @@ jobs:
         run: npm ci
 
       - name: Construction et publication
+        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -129,7 +128,10 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
-          tagName: ${{ github.ref_name }}
+          # Sans tag (lancement manuel), tauri-action se contente de
+          # construire : aucune release n'est créée, les paquets partent en
+          # artefacts de workflow à l'étape suivante.
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: OpenIAW __VERSION__
           releaseBody: |
             Diagnostic des ECU Magneti-Marelli IAW (Fiat/Lancia/Alfa des années 90).
@@ -149,3 +151,20 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+
+      # Lancement manuel : les paquets ne sont attachés à aucune release, on
+      # les récupère depuis la page du run pour les essayer avant de taguer.
+      - name: Dépôt des paquets de test
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: openiaw-${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*.exe
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg

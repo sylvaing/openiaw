@@ -21,9 +21,29 @@ git push --follow-tags
 Puis, une fois le workflow terminé : relire la release en brouillon sur
 GitHub, vérifier les paquets, publier.
 
-Pour une répétition générale sans rien publier, lancer le workflow
-« Release » à la main (`workflow_dispatch`) : seule la phase de
-vérification s'exécute.
+## Paquets de test, sans publier
+
+Lancer le workflow « Release » à la main (onglet Actions → Release → *Run
+workflow*, ou `gh workflow run release.yml`) construit les paquets des trois
+plateformes **sans créer de release** : ils sont déposés en artefacts du run,
+téléchargeables depuis sa page pendant 14 jours.
+
+C'est le moyen d'essayer une version Windows ou Linux depuis un Mac : la
+compilation croisée n'est pas praticable (les paquets Linux réclament GTK et
+WebKit2GTK natifs, le `.msi` réclame WiX sous Windows), alors que la CI
+construit chaque plateforme sur sa propre machine.
+
+```bash
+gh workflow run release.yml
+gh run watch                       # suivre l'avancement
+gh run download <id> -D ./paquets  # récupérer les artefacts
+```
+
+Pour un essai local rapide sur sa propre machine uniquement :
+
+```bash
+npm run tauri build
+```
 
 ## Garde-fous
 
