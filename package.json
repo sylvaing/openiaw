@@ -12,7 +12,8 @@
     "tauri": "tauri",
     "test": "vitest run",
     "version:check": "node scripts/check-version.mjs",
-    "version:bump": "node scripts/bump-version.mjs"
+    "version:bump": "node scripts/bump-version.mjs",
+    "i18n:import": "node scripts/import-legacy-translations.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

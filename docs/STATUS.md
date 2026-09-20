@@ -1,10 +1,10 @@
 # État d'avancement — 20/09/2026
 
-Résumé : **M0 → M4 terminés**, **gate matériel M1 validé sur véhicule réel**
-(Punto 55 1.1 SPI, 06/09) avec sa première fixture versionnée, **pipeline de
-release en place** (M5 1/3). 92 tests verts (64 Rust + 28 vitest), CI verte
-sur macOS/Linux/Windows. Il reste la doc matériel et les traductions pour
-clore M5, puis la V2 (autres familles d'ECU).
+Résumé : **M0 → M5 terminés**, **gate matériel validé sur véhicule réel**
+(Punto 55 1.1 SPI, 06/09) avec sa première fixture versionnée. 95 tests verts
+(64 Rust + 31 vitest), CI verte sur macOS/Linux/Windows, pipeline de release
+éprouvé. Il ne reste qu'à taguer la `v0.1.0` ; ensuite la V2 (autres familles
+d'ECU) et le backlog d'usage.
 
 ## Fait
 
@@ -101,6 +101,26 @@ binaire sortirait mal estampillé. Secrets de signature Apple déjà câblés
 dans le workflow, inertes tant qu'ils sont vides. Mode d'emploi :
 [RELEASE.md](RELEASE.md).
 
+### M5 (2/3 et 3/3) — Docs matériel & traductions (20/09)
+[HARDWARE.md](HARDWARE.md) : câble KKL FTDI (et pourquoi la puce FTDI est
+indispensable — 7680 bauds hors table standard), adaptateur 3 broches,
+branchement, **procédure du contact** pour obtenir l'ISO complet, règle udev
+Linux, accès série par OS, tableau de dépannage. Le brochage de la prise
+n'est volontairement pas reproduit : les sources d'origine ne le documentent
+pas et une erreur mettrait l'alimentation en contact avec la ligne de
+diagnostic — seule la note de l'auteur sur le mode compatibilité (broches 1
+et 3 reliées) est citée.
+
+Traductions : `scripts/import-legacy-translations.mjs` convertit les `.resx`
+d'IAW-Scan 2 en `messages/*.json`. Sept langues ajoutées (de, hr, it, nl, pl,
+pt, sr) aux deux complètes (en, fr). Les catalogues legacy ne couvrent que le
+vocabulaire métier : **86 clés sur 200**, soit 43 % — l'habillage de
+l'interface (nav, boutons, messages d'état) retombe sur l'anglais, ce qui est
+le comportement voulu de `translate`. Le reste des clés legacy concerne des
+familles d'ECU pas encore portées (V2) et n'est donc pas importé. Traducteurs
+crédités dans THIRD-PARTY-NOTICES.md (obligation d'attribution BSD).
+Tests : aucune clé inconnue, catalogues non dégénérés, repli vérifié.
+
 ## Reste à faire
 
 ### 1. Capture de référence « complète » (Sylvain + la Punto)
@@ -110,13 +130,10 @@ complet, idéalement avec démarrage moteur pendant la fenêtre : fixture
 riche (régime, injection, papillon) pour compléter la fixture contact-mis.
 `RUST_LOG=trace` pour le dump octet par octet en cas de problème.
 
-### 2. M5 (2/3 et 3/3) — Docs & traductions
-- `docs/HARDWARE.md` (câble KKL, adaptateur 3 broches, brochage prise Fiat,
-  procédure contact pour obtenir l'ISO complet) + règle udev FTDI Linux,
-  référencée depuis [RELEASE.md](RELEASE.md).
-- Import des 8 traductions legacy (.resx → messages/*.json).
-- Première release réelle : `v0.1.0` à taguer quand la doc suivra.
-- Golden replay tests en CI sur les captures réelles.
+### 2. Première release publique
+Taguer `v0.1.0` (la version est déjà à 0.1.0 partout) et publier la release
+en brouillon que le workflow produira — voir [RELEASE.md](RELEASE.md).
+Idéalement après la capture complète, pour partir sur des fixtures riches.
 
 ### 3. V2 — Autres familles d'ECU (portage mécanique)
 iaw18f (+ décodage Style18F à 3 états actif/vérifié/mémorisé), iaw8f_68,
@@ -138,7 +155,7 @@ véhicule de test).
 ## Références
 
 - Plan détaillé : [PLAN.md](PLAN.md) — Protocole : [PROTOCOL.md](PROTOCOL.md)
-  — Architecture : [ARCHITECTURE.md](ARCHITECTURE.md) — Publier une version :
-  [RELEASE.md](RELEASE.md)
+  — Architecture : [ARCHITECTURE.md](ARCHITECTURE.md) — Matériel :
+  [HARDWARE.md](HARDWARE.md) — Publier une version : [RELEASE.md](RELEASE.md)
 - Sources d'origine analysées : `~/IA/perso/fiat/ecuscan/` (IES_2 v0.85 = la
   référence ; v1 pour la détection d'interface non-KKL et le garde-fou moteur).

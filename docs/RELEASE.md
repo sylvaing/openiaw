@@ -62,5 +62,5 @@ Le port série FTDI appartient au groupe `dialout` :
 sudo usermod -aG dialout $USER   # puis se déconnecter/reconnecter
 ```
 
-Une règle udev dédiée (à ajouter dans `docs/HARDWARE.md`) évite d'avoir à
-toucher aux groupes.
+Une règle udev dédiée évite d'avoir à toucher aux groupes : voir
+[HARDWARE.md](HARDWARE.md).

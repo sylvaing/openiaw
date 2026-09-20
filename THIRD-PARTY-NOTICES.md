@@ -35,3 +35,23 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+### Traductions
+
+Les catalogues de traduction allemand, croate, italien, néerlandais,
+polonais, portugais et serbe sont repris des mêmes sources, sous la licence
+ci-dessus. Ils sont l'œuvre des contributeurs d'IAW-Scan 2, que son auteur
+remercie nommément dans son journal des versions :
+
+| Langue | Traduction |
+| --- | --- |
+| Allemand | Renè Bayer |
+| Bosniaque / croate / serbe | Edin Huseinagić |
+| Néerlandais | Gerrelt |
+| Polonais | Tomasz Orczyk |
+| Portugais | Artur Soares |
+| Italien | contributeur non nommé dans les sources |
+
+Conformément à la troisième clause de la licence, ni leurs noms ni celui de
+Tomasz Orczyk ne sont utilisés pour promouvoir OpenIAW : ils ne sont cités
+ici qu'au titre de l'attribution.
