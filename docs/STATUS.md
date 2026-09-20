@@ -1,9 +1,10 @@
-# État d'avancement — 06/09/2026
+# État d'avancement — 20/09/2026
 
 Résumé : **M0 → M4 terminés**, **gate matériel M1 validé sur véhicule réel**
-(Punto 55 1.1 SPI, 06/09), ~89 tests verts, CI verte sur macOS/Linux/Windows.
-Il reste la capture-fixture réelle, M5 (packaging/docs/traductions) et la V2
-(autres familles d'ECU).
+(Punto 55 1.1 SPI, 06/09) avec sa première fixture versionnée, **pipeline de
+release en place** (M5 1/3). 92 tests verts (64 Rust + 28 vitest), CI verte
+sur macOS/Linux/Windows. Il reste la doc matériel et les traductions pour
+clore M5, puis la V2 (autres familles d'ECU).
 
 ## Fait
 
@@ -86,6 +87,20 @@ contact est mis PENDANT `waiting_iso` — l'ECU ne l'émet qu'une fois à la
 mise du contact. Contact déjà mis = sentinelle `55D085??????`, famille
 détectée via CODRIC mais modèle inconnu.
 
+### M5 (1/3) — Pipeline de release (20/09)
+`release.yml` : un tag `vX.Y.Z` déclenche une vérification sur les trois OS
+(fmt, clippy, tests Rust, checks et tests frontend) **dont dépend** la
+construction — pas de paquet si les tests sont rouges. Paquets produits :
+`.dmg` universel macOS (Intel + Apple Silicon), `.msi`/`.exe`, `.AppImage`
+et `.deb` ; release créée **en brouillon**, publication à la main.
+`workflow_dispatch` permet une répétition générale sans rien publier.
+Versioning outillé : `scripts/bump-version.mjs` écrit la version dans les
+trois manifestes, `scripts/check-version.mjs` (aussi `npm run
+version:check`) refuse un tag qui ne leur correspond pas — sans quoi un
+binaire sortirait mal estampillé. Secrets de signature Apple déjà câblés
+dans le workflow, inertes tant qu'ils sont vides. Mode d'emploi :
+[RELEASE.md](RELEASE.md).
+
 ## Reste à faire
 
 ### 1. Capture de référence « complète » (Sylvain + la Punto)
@@ -95,13 +110,12 @@ complet, idéalement avec démarrage moteur pendant la fenêtre : fixture
 riche (régime, injection, papillon) pour compléter la fixture contact-mis.
 `RUST_LOG=trace` pour le dump octet par octet en cas de problème.
 
-### 2. M5 — Packaging & docs
-- `release.yml` (tauri-action sur tag `v*`, artefacts .dmg/.msi/.AppImage/.deb,
-  **bloqué si tests rouges**), versioning.
-- macOS non signé au départ (documenter clic-droit-Ouvrir) ; secrets Apple
-  prêts à brancher. Linux : règle udev FTDI + doc dialout.
-- `docs/HARDWARE.md` (câble, adaptateur 3 broches, brochage prise Fiat).
+### 2. M5 (2/3 et 3/3) — Docs & traductions
+- `docs/HARDWARE.md` (câble KKL, adaptateur 3 broches, brochage prise Fiat,
+  procédure contact pour obtenir l'ISO complet) + règle udev FTDI Linux,
+  référencée depuis [RELEASE.md](RELEASE.md).
 - Import des 8 traductions legacy (.resx → messages/*.json).
+- Première release réelle : `v0.1.0` à taguer quand la doc suivra.
 - Golden replay tests en CI sur les captures réelles.
 
 ### 3. V2 — Autres familles d'ECU (portage mécanique)
@@ -124,6 +138,7 @@ véhicule de test).
 ## Références
 
 - Plan détaillé : [PLAN.md](PLAN.md) — Protocole : [PROTOCOL.md](PROTOCOL.md)
-  — Architecture : [ARCHITECTURE.md](ARCHITECTURE.md)
+  — Architecture : [ARCHITECTURE.md](ARCHITECTURE.md) — Publier une version :
+  [RELEASE.md](RELEASE.md)
 - Sources d'origine analysées : `~/IA/perso/fiat/ecuscan/` (IES_2 v0.85 = la
   référence ; v1 pour la détection d'interface non-KKL et le garde-fou moteur).

@@ -1,0 +1,151 @@
+name: Release
+
+# Publication déclenchée par un tag `vX.Y.Z`. Rien n'est construit tant que
+# la vérification n'est pas verte sur les trois OS : une release ne peut pas
+# sortir avec des tests rouges.
+on:
+  push:
+    tags: ['v*']
+  # Permet une répétition générale sans publier (aucun artefact attaché).
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Vérification (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-14, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dépendances système (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libudev-dev \
+            libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Toolchain Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: swatinem/rust-cache@v2
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dépendances npm
+        run: npm ci
+
+      - name: Cohérence des versions avec le tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node scripts/check-version.mjs ${{ github.ref_name }}
+
+      - name: Format Rust
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests Rust
+        run: cargo test --workspace
+
+      - name: Checks frontend
+        run: npm run check --if-present
+
+      - name: Tests frontend
+        run: npm run test --if-present
+
+  build:
+    name: Paquets (${{ matrix.os }})
+    needs: verify
+    # Pas de publication sur workflow_dispatch : la vérification suffit.
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Binaire universel : une seule .dmg pour Intel et Apple Silicon.
+          - os: macos-14
+            args: --target universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - os: ubuntu-22.04
+            args: ''
+            rust-targets: ''
+          - os: windows-latest
+            args: ''
+            rust-targets: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dépendances système (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libudev-dev \
+            libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Toolchain Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - name: Cache cargo
+        uses: swatinem/rust-cache@v2
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dépendances npm
+        run: npm ci
+
+      - name: Construction et publication
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signature macOS : renseigner ces secrets pour signer et notariser.
+          # Tant qu'ils sont vides, la .dmg sort non signée (voir docs/RELEASE.md).
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: OpenIAW __VERSION__
+          releaseBody: |
+            Diagnostic des ECU Magneti-Marelli IAW (Fiat/Lancia/Alfa des années 90).
+
+            **Téléchargement** : `.dmg` (macOS, universel Intel/Apple Silicon),
+            `.msi` (Windows), `.AppImage` ou `.deb` (Linux).
+
+            **macOS** — l'application n'est pas signée : au premier lancement,
+            clic droit sur OpenIAW puis « Ouvrir », et confirmer. Un double-clic
+            direct affiche un refus de Gatekeeper.
+
+            **Linux** — l'accès au câble KKL demande d'être dans le groupe
+            `dialout` (`sudo usermod -aG dialout $USER`, puis reconnexion).
+
+            Matériel : câble KKL VAG-COM USB (FTDI) et adaptateur Fiat
+            3 broches.
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
